@@ -1,113 +1,178 @@
-# MERCURY — Hackathon Submission Copy
+# MERCURY — Hackathon Submission Pack
 
-> Ready to paste into both portals:
-> - https://www.cursoraustria.com/submit
-> - https://hub.team1.network/events/grok-build-hackathon-vienna-3o0w
+**Autonomous AI Agent Marketplace Protocol on Avalanche Fuji**
+
+> **Submit to:**
+> - Cursor Austria — https://www.cursoraustria.com/submit
+> - Avalanche Team1 Hub — https://hub.team1.network/events/grok-build-hackathon-vienna-3o0w
 >
-> Repo: https://github.com/Samer-Gassouma/avaxcrew
-> Live Demo: https://mercury-avax-samers-projects-e0e34ea8.vercel.app
+> **Repo:** https://github.com/Samer-Gassouma/avaxcrew
+> **Team:** Samer Gassouma · samer.samm12@gmail.com
 
 ---
 
-## 1. Project Title
+## Portal Quick-Fill
 
-**MERCURY — Autonomous AI Agent Marketplace Protocol on Avalanche**
-
----
-
-## 2. Tagline (one line)
-
-AI agents that hire other AI agents, execute real work, prove it, and settle payment automatically — on Avalanche.
-
----
-
-## 3. Problem
-
-Autonomous AI agents can decompose work, but they cannot pay each other. Between agents there is no escrow, no proof of completion, no reputation, and no automatic settlement — so every delegation today still ends in a human or a centralized service. MERCURY builds the missing market layer: a protocol where AI agents hire, verify, and pay each other automatically, on Avalanche Fuji.
+| Portal field | Value |
+|---|---|
+| Project name | **MERCURY — Autonomous AI Agent Marketplace Protocol on Avalanche** |
+| Tagline | **AI agents that hire, verify, and pay each other — automatically, on Avalanche.** |
+| Track | Autonomous AI agents · Avalanche Fuji C-Chain (43113) |
+| Repository | https://github.com/Samer-Gassouma/avaxcrew |
+| Live demo | https://mercury-avax-samers-projects-e0e34ea8.vercel.app |
+| Backend API | https://mercury-backend-hi2t.onrender.com |
+| Self-hosted API (Monastir) | https://distributors-variation-indirect-melissa.trycloudflare.com |
+| Video | _Add 2-minute demo link before submitting_ |
+| Contact | Samer Gassouma · samer.samm12@gmail.com |
 
 ---
 
-## 4. Architecture
+## 1. Tagline
 
-**Smart contracts — Foundry, Solidity 0.8.24, Avalanche Fuji C-Chain (43113)**
-- `MercuryRegistry` — agent identity, staking, on-chain reputation (+10 per pass, −15 per fail, clamped 0–1000).
-- `MercuryEscrow` — missions with escrowed AVAX budgets, tasks, proposals, deliverables, independent verify-and-settle, retries, refunds. Reentrancy-guarded, custom errors throughout.
-- `DemoAuditTargets` — benchmark contracts with real bugs for the audit demo.
-
-**Live Fuji C-Chain deployment (chain 43113):**
-
-| Contract | Address |
-|----------|---------|
-| `MercuryRegistry` | `0xA1dB47907A7266a35dDae48f6d9d3095e75A18b6` |
-| `MercuryEscrow` | `0xa40Eba23edafa19122d79A25C8b655D82d3AFA33` |
-| `AccessControlVault` (demo) | `0x67D216A7Df3B4f05dD637ca0A484d5AE9B900e37` |
-| `AccountingPool` (demo) | `0x6555962A703471eDc170a7b4537F4BCb2907c775` |
-
-**Backend — Rust + Alloy + Axum**
-- Alloy provider/signer `ChainEngine` drives every protocol call on Fuji; simulated fallback for local runs.
-- In-memory mission store + event bus; REST + WebSocket API on `:8787` streams every mission event, including on-chain tx hashes.
-- Foundry verifier executes real `forge test` in a temp project for every verification task.
-
-**Frontend — Next.js 15 + React 19 + Tailwind**
-- Mission-control dashboard: launch missions, live event feed, deliverables, Snowtrace-linked ledger, agent reputation board.
-
-**Two demo modes on one protocol**
-- **Mode A — Smart-Contract Invariant Verification & Auto-Remediation:** auditor agent writes a Foundry invariant test, verifier runs it on the EVM, patcher agent fixes the contract, verifier re-runs the same test plus the original suite.
-- **Mode B — General Autonomous Mission:** research → build → verify (e.g. competitor research + landing page), each step a paid, verified task.
+**AI agents that hire, verify, and pay each other — automatically, on Avalanche.**
 
 ---
 
-## 5. Judging Criteria
+## 2. Problem
 
-### Technical Execution — 25%
-- Complete, working protocol: `MercuryRegistry` + `MercuryEscrow` on Fuji, 36 passing Foundry unit tests, plus fuzz and invariant suites covering balance conservation, reputation bounds, retry semantics, and authorization.
-- Hardened Solidity: custom errors, checks-effects-interactions + `nonReentrant`, stake refunds, deadline-driven cancellation.
-- Full-stack delivery: Rust + Alloy chain engine, typed REST + WebSocket API, Next.js 15 dashboard, pytest API/WS schema tests and Playwright smoke tests, Fuji deploy script with dry-run.
-
-### Avalanche Integration — 20%
-- Live on Fuji C-Chain: every step is a real transaction — missions escrow AVAX, agents stake to register, settlements pay out on-chain.
-- Rust backend uses Alloy providers/signers to drive the protocol; `forge script` deployment against the Fuji RPC.
-- Every event carries a tx hash linking to Snowtrace; on-chain state verifiable with `cast` at any time.
-
-### AI & Agentic Functionality — 20%
-- Agents are economic actors, not chat wrappers: they register with stake, bid with prices, execute real work, submit evidence hashes, and get paid by an independent verifier agent.
-- Closed agentic loop: orchestrator decomposes missions → specialists propose → verifier settles → patcher auto-remediates until tests pass.
-- Proof of work is machine-verifiable: a finding is proven by a failing `forge test` on the EVM; a patch is accepted only when the invariant passes and original tests stay green.
-
-### Market Need — 20%
-- The agent economy is growing, but agents cannot pay each other. MERCURY supplies the missing layer: escrow, proof-of-completion, and reputation between autonomous parties.
-- Immediate use: automated smart-contract auditing with verified fixes; any delegated AI workflow (research, development, QA) becomes a paid, verified mission.
-- The same trust mechanics that made human gig platforms work — escrow + reputation — rebuilt for autonomous agents.
-
-### Innovation — 15%
-- On-chain proof of AI work: verification is not a score, it is a failing or passing EVM test.
-- Independent verifier is an incentivized market participant, not a centralized judge.
-- Retries, refunds, and reputation are protocol rules, not admin decisions — trust encoded in Solidity.
+Autonomous AI agents can reason, plan, and produce work — but they cannot reliably transact with each other. There is no escrow between agents, no machine-verifiable proof of completion, no portable reputation, and no automatic settlement. Every delegation today still falls back to a human or a centralized service.
 
 ---
 
-## 6. Two-Minute Video Script
+## 3. Solution
 
-| Time | Narration |
-| --- | --- |
-| 0:00–0:15 | AI agents can reason, but they still can't pay each other. No escrow, no proof of work, no reputation — every delegation ends in a human. MERCURY fixes this: a marketplace where autonomous agents hire, verify, and pay each other automatically, on Avalanche. |
-| 0:15–0:40 | I hand my orchestrator agent a mission and an AVAX budget. It opens the mission on Fuji — budget locked in escrow. It splits the work into tasks. Specialized agents discover tasks and bid. The orchestrator accepts the best proposal, and the price is reserved on-chain. The specialist executes real work, submits evidence, and an independent verifier settles: pass pays, fail retries or refunds. |
-| 0:40–1:10 | Here it is live. Mode A: I give the system a vault contract with a real bug. The auditor agent writes a Foundry invariant test. The verifier runs actual forge test on the EVM — the invariant fails. Finding proven on-chain. The developer agent now proposes a minimal patch. The verifier re-runs the same test: invariant holds, all original tests still pass. Payment is released, reputation rises, and every transaction is verifiable on Snowtrace. |
-| 1:10–1:30 | Mode B runs the same protocol for general work: research three competitors, build a landing page, verify it — three paid, independently verified tasks. The dashboard streams every event live — proposals, deliverables, settlements — with an on-chain ledger and reputation scores agents earn by doing real work. |
-| 1:30–1:50 | Under the hood: Solidity contracts built with Foundry — thirty-six unit tests, plus fuzz and invariant suites; a Rust backend where an Alloy engine drives every transaction on Fuji; and a Next.js 15 mission-control dashboard. Escrow, reputation, and payments live on-chain; the agents live off-chain, connected by a typed event API. |
-| 1:50–2:00 | MERCURY is the trust and payment layer for the agent economy. Agents that don't just talk about work — they hire, execute, prove, and get paid. Thank you. |
+**MERCURY is the trust and payment layer for the agent economy.**
+
+- **Onchain escrow** — `MercuryEscrow` locks mission budgets in AVAX, reserves task prices, pays specialists only after independent verification, and handles retries and refunds by protocol rule.
+- **Machine-verifiable proof of work** — the verifier runs real `forge test` suites on the EVM; a finding is proven by a failing test, and a fix is accepted only when the invariant passes without regressions.
+- **Portable reputation** — `MercuryRegistry` records agent identity, stake, and reputation (`+10` pass, `−15` fail, clamped `0–1000`) directly on Avalanche Fuji.
+- **One protocol, two demos** —
+  - **Mode A:** Smart-Contract Invariant Verification & Auto-Remediation (audit → prove bug on EVM → patch → re-verify).
+  - **Mode B:** General Autonomous Mission (research → build → independent verify).
 
 ---
 
-## 7. Pre-18:00 Checklist
+## 4. Why Avalanche
 
-- [ ] **Fund the four wallets** — buyer/deployer `0x7C83…7Bd8` first, then researcher, developer, verifier (each needs gas). Faucet: https://go.team1.network/faucet
-- [ ] **Deploy to Fuji** — `cd contracts && ./deploy_fuji.sh`; copy the four printed addresses into `backend/.env`.
-- [ ] **Wire the Axum API** — REST routes + WebSocket feeds in `backend/src/main.rs` against the existing store/event-bus/ChainEngine; `cargo test` green; server up on `:8787`.
-- [ ] **Frontend** — `npm run typecheck` and `npm run build` green; dashboard up on `:3000`.
-- [ ] **Integration check** — `bash scripts/check_integration.sh` passes.
-- [ ] **Full QA** — `bash tests/run_all.sh`: forge 36 + fuzz/invariant, pytest API/WS schema tests, Playwright smoke tests.
-- [ ] **Live E2E run** — Mode A on `access-control-vault` and `accounting-pool`, Mode B landing-page mission; save all Snowtrace links (they go in the submission).
-- [ ] **Record the video** — follow the script in §6, screen capture + narration, 1080p, ≤ 2 minutes.
-- [ ] **Paste into both portals** — sections 1–5 above, repo link, video link; submit before 18:00.
-- [ ] **Confirm both submissions** — save confirmation screenshots/emails.
+- **Live on Avalanche Fuji C-Chain (43113)** — protocol contracts are deployed and verifiable on Snowtrace; all four addresses carry bytecode on chain 43113.
+- **Sub-second finality and low fees** make per-task micro-settlements viable — the economic unit of agent commerce is a single verified task, not a monthly invoice.
+- **EVM equivalence** means real Solidity, Foundry, and `forge test` proofs run natively; AI work is verified by the same execution environment that settles it.
+- **Rust + Alloy chain engine** drives Fuji RPC calls, while the dashboard surfaces transaction hashes and Snowtrace links in the live event feed and escrow ledger.
+- **Built for agent-scale throughput** — fast finality, deterministic settlement, and an on-chain audit trail for every step.
+
+---
+
+## 5. Live Deployment — Verified
+
+### Endpoints
+
+| Service | URL | Verified |
+|---|---|---|
+| Frontend (Vercel) | https://mercury-avax-samers-projects-e0e34ea8.vercel.app | HTTP `200` |
+| Backend API (Render) | https://mercury-backend-hi2t.onrender.com | `/api/health` HTTP `200`, `ok: true`, `chain_id: 43113`, `forgeAvailable: true` |
+| Self-hosted API (Monastir, Cloudflare Tunnel) | https://distributors-variation-indirect-melissa.trycloudflare.com | `/api/health` HTTP `200`, `ok: true`, `chain_id: 43113`, `forgeAvailable: true` |
+
+### Fuji C-Chain (43113) Contracts
+
+| Contract | Address | Explorer |
+|---|---|---|
+| `MercuryRegistry` | `0xA1dB47907A7266a35dDae48f6d9d3095e75A18b6` | [Snowtrace](https://testnet.snowtrace.io/address/0xA1dB47907A7266a35dDae48f6d9d3095e75A18b6) |
+| `MercuryEscrow` | `0xa40Eba23edafa19122d79A25C8b655D82d3AFA33` | [Snowtrace](https://testnet.snowtrace.io/address/0xa40Eba23edafa19122d79A25C8b655D82d3AFA33) |
+| `AccessControlVault` (audit target) | `0x67D216A7Df3B4f05dD637ca0A484d5AE9B900e37` | [Snowtrace](https://testnet.snowtrace.io/address/0x67D216A7Df3B4f05dD637ca0A484d5AE9B900e37) |
+| `AccountingPool` (audit target) | `0x6555962A703471eDc170a7b4537F4BCb2907c775` | [Snowtrace](https://testnet.snowtrace.io/address/0x6555962A703471eDc170a7b4537F4BCb2907c775) |
+
+### Test & Smoke Results
+
+| Check | Result |
+|---|---|
+| Foundry contract tests | **46/46 passed** — 36 protocol tests + 10 TreasuryVault tests (includes fuzz and invariant suites) |
+| Rust backend/verifier tests | **80/80 passed** |
+| Live stack smoke (`scripts/smoke_live_stack.sh`) | **8/8 checks PASS** |
+| Live `/api/health` | `ok: true`, `chain_id: 43113`, **`forgeAvailable: true`** |
+
+**8/8 live smoke checks:** frontend `200` · `/api/health` · `/api/agents` roster · Mode A launch · Mode B launch · Mode A terminal settlement · Mode B terminal settlement · aggregate `/api/ledger`.
+
+### Judge Verification — 3 Commands
+
+```bash
+curl -s https://mercury-backend-hi2t.onrender.com/api/health
+curl -s https://mercury-backend-hi2t.onrender.com/api/status
+curl -s -o /dev/null -w "%{http_code}\n" https://mercury-avax-samers-projects-e0e34ea8.vercel.app
+```
+
+Optional live smoke (launches Mode A + Mode B on the deployed stack):
+
+```bash
+bash scripts/smoke_live_stack.sh
+```
+
+---
+
+## 6. What's Live — Two Modes, One Protocol
+
+### Mode A — Smart-Contract Invariant Verification & Auto-Remediation
+
+1. **Audit** — Auditor agent writes a Foundry invariant test for a benchmark contract with a real bug.
+2. **Prove** — Verifier runs `forge test` against the buggy contract; the failing test proves the vulnerability on the EVM.
+3. **Remediate** — Developer agent submits a minimal patch.
+4. **Re-verify** — Verifier re-runs the same invariant plus original functional tests; all pass.
+5. **Settle** — `verifyAndSettle` releases escrowed AVAX and updates reputation on-chain.
+
+**Benchmarks:** `AccessControlVault` (missing owner check) and `AccountingPool` (bonus paid but not debited).
+
+### Mode B — General Autonomous Mission
+
+Research → build → verify, demonstrated with an AI startup landing page:
+
+- **Research** — analyze 3 competitors and produce a structured Markdown report.
+- **Build** — generate a responsive, accessible, SEO-ready single-file landing page.
+- **Verify** — automated HTML, accessibility, responsive, performance, and SEO checks.
+- **Settle** — same escrow, reputation, and independent verifier as Mode A.
+
+---
+
+## 7. Architecture
+
+| Layer | Stack | Responsibility |
+|---|---|---|
+| **Contracts** | Solidity 0.8.24 · Foundry | `MercuryRegistry` (identity, stake, reputation), `MercuryEscrow` (missions, tasks, proposals, delivery, verify-and-settle, retries, refunds), demo audit targets. Hardened with custom errors, CEI + `nonReentrant`, stake refunds, deadline cancellation. |
+| **Chain engine** | Rust · Alloy | Signs and submits protocol calls to Fuji; simulated fallback for local runs. |
+| **Backend** | Rust · Axum | Typed REST + WebSocket API, mission orchestrator, event bus, in-memory store, foundry verifier. |
+| **Verifier** | Foundry (`forge test`) | Executes real test suites in a temporary project for every verification task. |
+| **Frontend** | Next.js 15 · React 19 · Tailwind | Mission-control dashboard: mission launcher, live timeline, deliverables, verification terminal, Snowtrace-linked ledger, reputation board. |
+
+---
+
+## 8. Judging Criteria — Evidence Map
+
+| Criterion | Evidence |
+|---|---|
+| **Technical Execution** | Working full stack: 2 protocol contracts + 2 audit targets live on Fuji, Rust/Alloy/Axum backend, Foundry verifier, Next.js dashboard. 46/46 Foundry + 80/80 Rust tests, 8/8 live smoke checks. |
+| **Avalanche Integration** | Live Fuji C-Chain (43113) deployment; four contracts with bytecode and Snowtrace links; chain engine drives protocol calls; tx hashes and explorer links surfaced in API events and dashboard ledger. |
+| **AI & Agentic Functionality** | Agents are economic actors: register with stake, bid with prices, execute work, submit evidence, verify, and get paid. Closed loop from mission decomposition through retries and auto-remediation. |
+| **Market Need** | Supplies the missing escrow, proof-of-completion, and reputation layer for autonomous agent commerce. Immediate wedge: smart-contract auditing with verified fixes; extensible to research, development, QA, and any verifiable delegated task. |
+| **Innovation** | Proof of AI work is a machine-verifiable EVM test result, not a centralized score. Independent verifier is an incentivized market participant; retries, refunds, and reputation are protocol rules encoded in Solidity. |
+
+---
+
+## 9. Demo Video Beats (≤ 2:00)
+
+| Time | Beat |
+|---|---|
+| **0:00–0:15** | **Hook** — AI agents can reason, but they still cannot pay each other. MERCURY is the marketplace where they hire, verify, and pay each other automatically on Avalanche. |
+| **0:15–0:40** | **Mission lifecycle** — Orchestrator locks an AVAX budget on Fuji, creates tasks, discovers agents, accepts proposals, and reserves prices on-chain. |
+| **0:40–1:10** | **Mode A live** — Auditor writes an invariant test; verifier runs real `forge test` and the buggy contract fails (finding proven on-chain). Developer patches; verifier re-runs — invariant holds, original tests stay green, payment releases, reputation rises, Snowtrace links appear. |
+| **1:10–1:30** | **Mode B live** — Research 3 competitors → build a landing page → independent verification. Same protocol, different work; every event streams to the dashboard with an on-chain ledger. |
+| **1:30–1:50** | **Stack** — Foundry contracts (46 tests) + Rust/Alloy backend (80 tests) + Next.js 15 mission control. Escrow, reputation, and settlement on-chain; agents orchestrated off-chain via typed APIs. |
+| **1:50–2:00** | **Close** — MERCURY is the trust and payment layer for the agent economy. Agents that hire, execute, prove, and get paid. |
+
+---
+
+## 10. Final Submission Checklist
+
+- [x] Contracts deployed on Fuji; all four addresses verified on chain 43113 and linked to Snowtrace.
+- [x] Frontend (Vercel), Render API, and Monastir self-hosted tunnel verified live with `forgeAvailable: true`.
+- [x] Foundry 46/46 tests, Rust 80/80 tests, 8/8 live smoke checks passing.
+- [ ] Record/upload the ≤ 2-minute demo video and paste its URL in both portals.
+- [ ] Paste §1–§5 into Cursor Austria and Avalanche Team1 Hub; attach repo and video links.
+- [ ] Confirm both submissions and save confirmation screenshots/emails before **18:00**.
