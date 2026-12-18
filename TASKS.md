@@ -27,10 +27,10 @@ git clone https://github.com/Samer-Gassouma/avaxcrew.git && cd avaxcrew
 ```
 You own backend/ in this repo. Read CONTEXT.md and shared/types.ts first. Edit only backend/. Do not edit contracts/, frontend/, demo/, scripts/, tests/, README.md, CONTEXT.md or shared/types.ts. If the API contract must change, write the proposal in backend/README.md and keep the CONTEXT.md schema working.
 
-Build the MERCURY backend: Python 3 + FastAPI + WebSockets + web3.py + Foundry CLI, Avalanche Fuji (chain id 43113, RPC https://api.avax-test.network/ext/bc/C/rpc). Port 8787.
+Build the MERCURY backend: Rust + Axum + WebSockets + alloy + Foundry CLI, Avalanche Fuji (chain id 43113, RPC https://api.avax-test.network/ext/bc/C/rpc). Port 8000.
 
-1. Chain engine (web3.py):
-   - Load backend/.env (FUJI_RPC_URL, BUYER_/RESEARCHER_/DEVELOPER_/VERIFIER_PRIVATE_KEY, MERCURY_REGISTRY_ADDRESS, MERCURY_ESCROW_ADDRESS). Never log private keys.
+1. Chain engine (alloy):
+   - Load backend/.env (FUJI_RPC_URL, BUYER_PRIVATE_KEY, RESEARCHER_PRIVATE_KEY, DEVELOPER_PRIVATE_KEY, VERIFIER_PRIVATE_KEY, MERCURY_REGISTRY_ADDRESS, MERCURY_ESCROW_ADDRESS). Never log private keys.
    - Load ABIs from contracts/out/MercuryRegistry.sol/MercuryRegistry.json and contracts/out/MercuryEscrow.sol/MercuryEscrow.json (run `~/.foundry/bin/forge build` in contracts/), copy them to backend/abi/.
    - One account per role: buyer (orchestrator, pays mission budget), researcher, developer, verifier. Each signs its own transactions (proposals, deliverables, settlement).
    - Wrap every contract call: createMission, createTask, submitProposal, acceptProposal, submitDeliverable, verifyAndSettle, refundUnusedBudget, getAllAgents, getMission, getTask, getTaskProposals. Wait for receipts, decode events, return tx hash + https://testnet.snowtrace.io/tx/<hash>.
@@ -68,7 +68,7 @@ Done when: server starts, /api/health and /api/status return live Fuji data, POS
 ```
 You own frontend/ in this repo. Read CONTEXT.md and shared/types.ts first. Edit only frontend/. Do not edit backend/, contracts/, demo/, scripts/, tests/, README.md, CONTEXT.md or shared/types.ts.
 
-Build the MERCURY command dashboard: Next.js 15 (App Router) + TypeScript + Tailwind, dark command-center look, fast and clean. API base from NEXT_PUBLIC_API_URL (default http://localhost:8787); derive the WS base from it.
+Build the MERCURY command dashboard: Next.js 15 (App Router) + TypeScript + Tailwind, dark command-center look, fast and clean. API base from NEXT_PUBLIC_API_URL (default http://localhost:8000); derive the WS base from it.
 
 1. Top bar: "Avalanche Fuji · 43113", registry and escrow addresses linking to https://testnet.snowtrace.io/address/<address>, backend health, escrow balance.
 2. Mission Launcher: mode selector (Mode A: Smart-Contract Invariant Verification & Auto-Remediation / Mode B: General Autonomous Mission), prompt, title, budget in AVAX, preset buttons from GET /api/presets, for Mode A a target picker or Solidity source editor, max retries. Submit -> POST /api/missions -> open live view on the returned wsUrl.

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # start_all.sh - Start MERCURY backend and frontend for local demo
 # Usage: ./scripts/start_all.sh
-# Starts backend on port 8787 and frontend on port 3000
+# Starts backend on port 8000 and frontend on port 3000
 
 set -euo pipefail
 
@@ -32,7 +32,7 @@ cleanup() {
 trap cleanup INT TERM
 
 # Check backend
-if [[ ! -f "$BACKEND_DIR/package.json" ]]; then
+if [[ ! -f "$BACKEND_DIR/Cargo.toml" ]]; then
     log_error "Backend not found at $BACKEND_DIR. Run setup first."
     exit 1
 fi
@@ -50,20 +50,20 @@ fi
 log_info "Starting MERCURY demo stack..."
 
 # Start backend
-log_info "Starting backend on port 8787..."
+log_info "Starting backend on port 8000..."
 cd "$BACKEND_DIR"
-if [[ ! -d "node_modules" ]]; then
-    log_info "Installing backend dependencies..."
-    npm ci
+if [[ ! -d "target" ]]; then
+    log_info "Building backend (first run)..."
+    cargo build
 fi
-npm run dev &
+cargo run -- serve &
 BACKEND_PID=$!
 log_success "Backend started (PID: $BACKEND_PID)"
 
 # Wait for backend health
 log_info "Waiting for backend health check..."
 for i in {1..30}; do
-    if curl -s http://localhost:8787/api/health >/dev/null 2>&1; then
+    if curl -s http://localhost:8000/api/health >/dev/null 2>&1; then
         log_success "Backend is healthy"
         break
     fi
@@ -86,11 +86,11 @@ echo ""
 echo "═══════════════════════════════════════════════════════════════"
 echo "  MERCURY Demo Stack Running"
 echo "═══════════════════════════════════════════════════════════════"
-echo "  Backend API:  http://localhost:8787"
+echo "  Backend API:  http://localhost:8000"
 echo "  Frontend:     http://localhost:3000"
-echo "  API Health:   http://localhost:8787/api/health"
-echo "  API Status:   http://localhost:8787/api/status"
-echo "  Presets:      http://localhost:8787/api/presets"
+echo "  API Health:   http://localhost:8000/api/health"
+echo "  API Status:   http://localhost:8000/api/status"
+echo "  Presets:      http://localhost:8000/api/presets"
 echo "═══════════════════════════════════════════════════════════════"
 echo ""
 log_info "Press Ctrl+C to stop all services"

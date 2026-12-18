@@ -1,11 +1,10 @@
-# AvaxCrew backend
+# MERCURY backend
 
-Skeleton only. Implement the API, agents and chain client here (see ../TASKS.md and ../SPEC.md).
-Shared types live in `../shared/types.ts`.
+Rust + Axum + WebSockets + alloy, Avalanche Fuji (chain id 43113, RPC https://api.avax-test.network/ext/bc/C/rpc). Port 8000.
 
 ```bash
 cp .env.example .env
-npm install
-npm run dev
-curl http://localhost:8787/api/health
+cargo build
+cargo run -- serve
+curl http://localhost:8000/api/health
 ```

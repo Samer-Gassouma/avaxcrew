@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # run_e2e_demo.sh - Run end-to-end demo missions against the MERCURY backend
 # Usage: ./scripts/run_e2e_demo.sh [mode-a|mode-b|all] [backend-url]
-# Default: runs both modes against http://localhost:8787
+# Default: runs both modes against http://localhost:8000
 
 set -euo pipefail
 
@@ -24,7 +24,7 @@ log_error() { echo -e "${RED}[ERROR]${NC} $*"; }
 log_step() { echo -e "${CYAN}[STEP]${NC} $*"; }
 
 MODE="${1:-all}"
-BACKEND_URL="${2:-http://localhost:8787}"
+BACKEND_URL="${2:-http://localhost:8000}"
 
 # Demo preset files
 MODE_A_VAULT="$DEMO_DIR/presets/mode-a-audit-access-control-vault.json"
