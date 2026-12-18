@@ -1,4 +1,5 @@
 'use client';
+import { sources } from './targets';
 import { useState, useEffect } from 'react';
 import {
   Activity,
@@ -29,41 +30,20 @@ async function api(path: string, options?: RequestInit) {
   if (!r.ok) throw Error(data.error?.message || r.statusText);
   return data;
 }
-const contracts = ['ReentrancyVault', 'IntegerOverflowPool', 'AccessControlVault'];
-const bodies = [
-  `mapping(address => uint256) public balances;
-
-    function deposit() external payable {
-        balances[msg.sender] += msg.value;
-    }
-
-    function withdraw() external {
-        uint256 amount = balances[msg.sender];
-        (bool ok, ) = msg.sender.call{value: amount}("");
-        require(ok);
-        balances[msg.sender] = 0;
-    }`,
-  `uint8 public total;
-    function add(uint8 amount) external {
-        unchecked { total += amount; }
-    }`,
-  `address public owner = msg.sender;
-    function changeOwner(address next) external {
-        owner = next;
-    }`,
-];
-const sources = contracts.map(
-  (name, i) => `// SPDX-License-Identifier: MIT
-pragma solidity ^0.8.20;
-
-contract ${name} {
-    ${bodies[i]}
-}`,
-);
+const contracts = ['VulnVault', 'AccessVault', 'TreasuryVault'];
+const waking = 'Waking backend...';
+function linked(text = '') {
+  return text.split(/\b(0x[a-fA-F0-9]{64}|0x[a-fA-F0-9]{40})\b/g).map((part, i) =>
+    i % 2 ? (
+      <a key={i} target="_blank" rel="noreferrer"
+        href={`https://testnet.snowtrace.io/${part.length === 66 ? 'tx' : 'address'}/${part}`}>
+        {part}
+      </a>
+    ) : part,
+  );
+}
 const briefs = [
   'Compare Avalanche lending markets and build a yield risk matrix with sources.',
-  'Research Fuji transaction fees and build a gas cost calculator.',
-  'Analyze stablecoin liquidity on Avalanche and produce a ranked report.',
 ];
 function Launcher({ open }: { open: (id: string) => void }) {
   const [mode, setMode] = useState(0),
@@ -72,7 +52,7 @@ function Launcher({ open }: { open: (id: string) => void }) {
     [error, fail] = useState(''),
     [budget, bid] = useState('0.5'),
     [auth, authorize] = useState(false);
-  const choices = mode ? briefs : sources;
+  const choices = [...sources, ...briefs];
   return (
     <form
       onSubmit={async (e) => {
@@ -133,13 +113,17 @@ function Launcher({ open }: { open: (id: string) => void }) {
       </p>
       <label>Quick presets</label>
       <div className="chips">
-        {(mode ? ['Yield matrix', 'Gas calculator', 'Liquidity report'] : contracts).map(
+        {[...contracts, 'B · Yield matrix'].map(
           (name, i) => (
             <button
               type="button"
               key={name}
               aria-pressed={value === choices[i]}
-              onClick={() => edit(choices[i])}
+              onClick={() => {
+                setMode(i < contracts.length ? 0 : 1);
+                edit(choices[i]);
+                fail('');
+              }}
             >
               {name}
             </button>
@@ -248,7 +232,7 @@ function Workbench({ m, events, live }: { m?: Run; events: MercuryEvent[]; live:
       {m && (
         <p>
           {m.id} · {m.simulated ? 'Simulated execution · ' : ''}
-          {m.error || m.title}
+          {linked(m.error || m.title)}
         </p>
       )}
       <nav>
@@ -272,7 +256,7 @@ function Workbench({ m, events, live }: { m?: Run; events: MercuryEvent[]; live:
             <header>{live ? 'WebSocket connected' : 'Polling fallback'}</header>
             {events.map((e) => (
               <pre key={e.seq}>
-                {new Date(e.timestamp).toLocaleTimeString()} {e.type} {e.message}
+                {new Date(e.timestamp).toLocaleTimeString()} {e.type} {linked(e.message)}
               </pre>
             ))}
           </>
@@ -283,21 +267,21 @@ function Workbench({ m, events, live }: { m?: Run; events: MercuryEvent[]; live:
               <pre key={i} className={v.passed ? 'good' : 'bad'}>
                 {v.command} · {v.passed ? 'PASS' : 'FAIL'}
                 {'\n'}
-                {v.output}
+                {linked(v.output)}
               </pre>
             ))}
             {events
               .filter((e) => e.type.startsWith('verification'))
               .map((e) => (
                 <pre key={e.seq}>
-                  {e.message} {String(e.data?.passed ?? '')}
+                  {linked(e.message)} {String(e.data?.passed ?? '')}
                 </pre>
               ))}
           </>
         ) : files.length ? (
           files.map((f, i) => (
             <div key={i}>
-              <header>{f.title}</header>
+              <header>{linked(f.title)}</header>
               <pre>
                 {f.content.split('\n').map((line, j) => (
                   <span
@@ -308,7 +292,7 @@ function Workbench({ m, events, live }: { m?: Run; events: MercuryEvent[]; live:
                   >
                     {line
                       .split(/\b(function|contract|external|public|uint256|require)\b/)
-                      .map((w, k) => (k % 2 ? <strong key={k}>{w}</strong> : w))}
+                      .map((w, k) => (k % 2 ? <strong key={k}>{w}</strong> : linked(w)))}
                     {'\n'}
                   </span>
                 ))}
@@ -383,7 +367,8 @@ export default function Page() {
   const [runs, update] = useState<Run[]>([]),
     [agents, list] = useState<AgentInfo[]>([]),
     [id, open] = useState(''),
-    [health, ping] = useState('Connecting'),
+    [addresses, setAddresses] = useState<Record<string, string>>({}),
+    [health, ping] = useState(waking),
     [live, connect] = useState(false),
     [stream, push] = useState<MercuryEvent[]>([]),
     [loaded, ready] = useState(false);
@@ -404,13 +389,21 @@ export default function Page() {
       ]);
       if (!closed) poll = window.setTimeout(refresh, 2500);
     }
+    let statusLoaded = false;
     function check() {
+      if (!statusLoaded) {
+        api('status').then((d) => {
+          if (closed) return;
+          setAddresses({ Registry: d.registryAddress, Escrow: d.escrowAddress });
+          statusLoaded = Boolean(d.registryAddress && d.escrowAddress);
+        }).catch(() => {});
+      }
       const start = performance.now();
       api('health')
         .then((d) =>
           ping(d.ok ? 'Online · ' + Math.round(performance.now() - start) + ' ms' : 'Degraded'),
         )
-        .catch(() => ping('Offline'));
+        .catch(() => ping(waking));
     }
     function start() {
       ws = new WebSocket(base.replace(/^http/, 'ws') + '/ws');
@@ -469,8 +462,9 @@ export default function Page() {
           <aside>
             Avalanche Fuji <code>43113</code>
           </aside>
-          <span className={health.startsWith('Online') ? 'good' : ''}>
+          <span role="status" className={health.startsWith('Online') ? 'connection good' : 'connection wait'}>
             <Activity /> {health}
+            {health !== waking && (live ? ' · WebSocket live' : ' · Polling')}
           </span>
         </main>
       </div>
@@ -513,6 +507,9 @@ export default function Page() {
           <Layers />
           Escrow & settlement ledger
         </h2>
+        {Object.entries(addresses).map(([name, address]) => address && (
+          <aside key={name}>{name} {linked(address)}</aside>
+        ))}
         <section className="ledger">
           <table>
             <thead>
@@ -569,7 +566,7 @@ export default function Page() {
             </tbody>
           </table>
           {!runs.length && (
-            <div className="blank">{loaded ? 'No transactions yet' : 'Ledger unavailable'}</div>
+            <div className="blank">{loaded ? 'No transactions yet' : health === waking ? waking : 'Loading ledger...'}</div>
           )}
         </section>
       </main>
