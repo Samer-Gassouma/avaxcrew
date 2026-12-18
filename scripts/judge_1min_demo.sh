@@ -16,7 +16,7 @@
 #
 # Environment:
 #   API_URL                Backend base URL
-#                          (default https://distributors-variation-indirect-melissa.trycloudflare.com)
+#                          (default https://nuclear-joke-footwear-optimum.trycloudflare.com)
 #   POLL_INTERVAL          Seconds between mission polls (default 1)
 #   POLL_TIMEOUT           Max seconds per mission (default 180)
 #   HEALTH_RETRIES         /health connection retries (default 3)
@@ -31,7 +31,7 @@
 
 set -uo pipefail
 
-DEFAULT_API_URL="https://distributors-variation-indirect-melissa.trycloudflare.com"
+DEFAULT_API_URL="https://nuclear-joke-footwear-optimum.trycloudflare.com"
 FRONTEND_URL="https://mercury-avax.vercel.app"
 FUJI_CHAIN_ID=43113
 SNOWTRACE_ADDRESS="https://testnet.snowtrace.io/address"
@@ -68,7 +68,7 @@ Options:
 
 Environment:
   API_URL                Backend base URL
-                          (default https://distributors-variation-indirect-melissa.trycloudflare.com)
+                          (default https://nuclear-joke-footwear-optimum.trycloudflare.com)
   POLL_INTERVAL          Seconds between mission polls (default 1)
   POLL_TIMEOUT           Max seconds per mission (default 180)
   HEALTH_RETRIES         /health connection retries (default 3)

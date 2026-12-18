@@ -2,7 +2,7 @@
 # MERCURY live missions test.
 #
 # Launches real missions against a passed backend URL (default:
-# https://distributors-variation-indirect-melissa.trycloudflare.com):
+# https://nuclear-joke-footwear-optimum.trycloudflare.com):
 #   Mode A (AccessControlVault)  - audit -> invariant proof on the original
 #                                  contract -> minimal patch -> re-verification
 #   Mode A (TreasuryVault)      - same loop for the TreasuryVault target
@@ -26,7 +26,7 @@
 #   scripts/test_live_missions.sh [BACKEND_URL]
 #
 # Arguments:
-#   $1  Backend base URL (default: https://distributors-variation-indirect-melissa.trycloudflare.com)
+#   $1  Backend base URL (default: https://nuclear-joke-footwear-optimum.trycloudflare.com)
 #
 # Options:
 #   --backend-url <url>   override the backend base URL
@@ -42,7 +42,7 @@
 
 set -uo pipefail
 
-DEFAULT_BACKEND_URL="https://distributors-variation-indirect-melissa.trycloudflare.com"
+DEFAULT_BACKEND_URL="https://nuclear-joke-footwear-optimum.trycloudflare.com"
 POLL_INTERVAL="${POLL_INTERVAL:-2}"
 POLL_TIMEOUT="${POLL_TIMEOUT:-300}"
 MISSION_BUDGET_AVAX="0.5"

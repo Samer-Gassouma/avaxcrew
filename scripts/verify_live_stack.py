@@ -34,7 +34,7 @@ import urllib.request
 from decimal import Decimal, InvalidOperation
 
 DEFAULT_FRONTEND_URL = "https://mercury-avax.vercel.app"
-DEFAULT_BACKEND_URL = "https://distributors-variation-indirect-melissa.trycloudflare.com"
+DEFAULT_BACKEND_URL = "https://nuclear-joke-footwear-optimum.trycloudflare.com"
 FUJI_CHAIN_ID = 43113
 MODE_A_BUDGET_AVAX = "0.5"
 MODE_B_BUDGET_AVAX = "0.4"

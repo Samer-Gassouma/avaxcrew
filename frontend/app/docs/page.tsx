@@ -15,7 +15,7 @@ import {
   Users,
 } from 'lucide-react';
 
-const BASE_URL = 'https://distributors-variation-indirect-melissa.trycloudflare.com';
+const BASE_URL = 'https://nuclear-joke-footwear-optimum.trycloudflare.com';
 const GITHUB_URL = 'https://github.com/Samer-Gassouma/avaxcrew';
 const SNOWTRACE = 'https://testnet.snowtrace.io/address/';
 
@@ -355,7 +355,7 @@ curl -sS -X POST "$BASE/api/missions" \\
   }'`;
 
 const wsExample = `# Live tunnel terminates TLS — use wss://
-npx wscat -c wss://distributors-variation-indirect-melissa.trycloudflare.com/ws
+npx wscat -c wss://nuclear-joke-footwear-optimum.trycloudflare.com/ws
 
 # Event frame pushed per mission step
 {

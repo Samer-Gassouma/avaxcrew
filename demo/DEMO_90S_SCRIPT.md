@@ -15,8 +15,8 @@
 | Surface | URL |
 | --- | --- |
 | Frontend dashboard | https://mercury-avax.vercel.app |
-| Backend API (the URL baked into the frontend) | https://distributors-variation-indirect-melissa.trycloudflare.com |
-| Health endpoint | https://distributors-variation-indirect-melissa.trycloudflare.com/health |
+| Backend API (the URL baked into the frontend) | https://nuclear-joke-footwear-optimum.trycloudflare.com |
+| Health endpoint | https://nuclear-joke-footwear-optimum.trycloudflare.com/health |
 | Fuji JSON-RPC | https://api.avax-test.network/ext/bc/C/rpc |
 | Explorer | https://testnet.snowtrace.io |
 | Submission portals | https://www.cursoraustria.com/submit · https://hub.team1.network/events/grok-build-hackathon-vienna-3o0w |
@@ -44,7 +44,7 @@ All four hold bytecode on chain 43113 and render as live Snowtrace-linked cards 
 2. **Pre-open two Snowtrace tabs** — `MercuryEscrow` and `AccessControlVault` (links in §1).
 3. **Optional terminal health check:**
    ```bash
-   curl -sS https://distributors-variation-indirect-melissa.trycloudflare.com/health | jq
+   curl -sS https://nuclear-joke-footwear-optimum.trycloudflare.com/health | jq
    ```
    Expect `ok: true`, `chain_id: 43113`, `forgeAvailable: true`, `contracts_configured: true`.
 4. **One-command fallback ready** (repo root): `./scripts/judge_1min_demo.sh` drives Mode A + Mode B against the same backend and prints mission IDs, Snowtrace links and a PASS/FAIL summary.
@@ -115,12 +115,12 @@ If the browser or projector misbehaves, run from the repo root:
 ./scripts/judge_1min_demo.sh
 ```
 
-It verifies `GET /health` on `https://distributors-variation-indirect-melissa.trycloudflare.com`, launches Mode A (`AccessControlVault`) and Mode B, waits for settlement, then prints both mission IDs, Snowtrace links and a colorized PASS/FAIL summary. Typical runtime is 15–25 seconds — well under a minute.
+It verifies `GET /health` on `https://nuclear-joke-footwear-optimum.trycloudflare.com`, launches Mode A (`AccessControlVault`) and Mode B, waits for settlement, then prints both mission IDs, Snowtrace links and a colorized PASS/FAIL summary. Typical runtime is 15–25 seconds — well under a minute.
 
 Raw checks if a judge wants the JSON:
 
 ```bash
-API=https://distributors-variation-indirect-melissa.trycloudflare.com
+API=https://nuclear-joke-footwear-optimum.trycloudflare.com
 curl -sS "$API/health" | jq
 curl -sS "$API/api/missions" | jq '.missions[-2:] | map({id, mode, phase, status, result})'
 ```

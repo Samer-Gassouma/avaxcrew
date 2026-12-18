@@ -23,7 +23,7 @@ import {
   Zap,
 } from 'lucide-react';
 
-const DEFAULT_API = 'https://distributors-variation-indirect-melissa.trycloudflare.com';
+const DEFAULT_API = 'https://nuclear-joke-footwear-optimum.trycloudflare.com';
 const API_BASE = (process.env.NEXT_PUBLIC_API_URL || DEFAULT_API).replace(/\/$/, '');
 const MCP_URL = `${API_BASE}/mcp`;
 

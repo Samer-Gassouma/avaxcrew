@@ -5,7 +5,7 @@ import Link from 'next/link';
 import './landing.css';
 
 const API_BASE = (
-  process.env.NEXT_PUBLIC_API_URL || 'https://distributors-variation-indirect-melissa.trycloudflare.com'
+  process.env.NEXT_PUBLIC_API_URL || 'https://nuclear-joke-footwear-optimum.trycloudflare.com'
 ).replace(/\/$/, '');
 
 const FUJI_CONTRACTS = [

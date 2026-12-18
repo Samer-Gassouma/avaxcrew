@@ -2,7 +2,7 @@
 
 The MERCURY backend exposes a JSON HTTP API and a WebSocket event stream. A machine-readable **OpenAPI 3.1** specification is served at `GET /api/openapi.json`.
 
-- **Live base URL:** `https://distributors-variation-indirect-melissa.trycloudflare.com`
+- **Live base URL:** `https://nuclear-joke-footwear-optimum.trycloudflare.com`
 - **Local base URL:** `http://localhost:8000`
 
 All amounts are decimal AVAX strings (e.g. `"0.1"`), timestamps are ISO-8601 UTC, and response fields are camelCase.
@@ -10,7 +10,7 @@ All amounts are decimal AVAX strings (e.g. `"0.1"`), timestamps are ISO-8601 UTC
 ## Quick start
 
 ```bash
-BASE=https://distributors-variation-indirect-melissa.trycloudflare.com
+BASE=https://nuclear-joke-footwear-optimum.trycloudflare.com
 curl -sS "$BASE/health"
 ```
 
@@ -313,13 +313,13 @@ Upgrades to a WebSocket connection that pushes mission events as JSON text frame
 Connect with `websocat` (HTTPS tunnel → `wss://`):
 
 ```bash
-websocat -H='Origin: http://localhost:3000' wss://distributors-variation-indirect-melissa.trycloudflare.com/ws
+websocat -H='Origin: http://localhost:3000' wss://nuclear-joke-footwear-optimum.trycloudflare.com/ws
 ```
 
 Or with Node's `wscat`:
 
 ```bash
-npx wscat -c wss://distributors-variation-indirect-melissa.trycloudflare.com/ws
+npx wscat -c wss://nuclear-joke-footwear-optimum.trycloudflare.com/ws
 ```
 
 Use the `missionId` returned from `POST /api/missions` to correlate events.

@@ -8,7 +8,7 @@
 [![Rust](https://img.shields.io/badge/Rust-102%20tests-orange?style=for-the-badge&logo=rust&logoColor=white)](backend/)
 [![E2E](https://img.shields.io/badge/Live%20E2E-63%2F63-blue?style=for-the-badge)](scripts/)
 
-**Live links:** [Frontend](https://mercury-avax.vercel.app) · [Backend API & Health](https://distributors-variation-indirect-melissa.trycloudflare.com/health) · [OpenAPI](https://distributors-variation-indirect-melissa.trycloudflare.com/api/openapi.json) · [Metrics](https://distributors-variation-indirect-melissa.trycloudflare.com/api/metrics) · [Render backup](https://mercury-backend-hi2t.onrender.com)
+**Live links:** [Frontend](https://mercury-avax.vercel.app) · [Backend API & Health](https://nuclear-joke-footwear-optimum.trycloudflare.com/health) · [OpenAPI](https://nuclear-joke-footwear-optimum.trycloudflare.com/api/openapi.json) · [Metrics](https://nuclear-joke-footwear-optimum.trycloudflare.com/api/metrics) · [Render backup](https://mercury-backend-hi2t.onrender.com)
 
 ---
 
@@ -86,8 +86,8 @@ cp backend/.env.example backend/.env   # optional: add funded Fuji keys
 **Live verification (3 commands):**
 
 ```bash
-curl -s https://distributors-variation-indirect-melissa.trycloudflare.com/health
-curl -s https://distributors-variation-indirect-melissa.trycloudflare.com/api/metrics
+curl -s https://nuclear-joke-footwear-optimum.trycloudflare.com/health
+curl -s https://nuclear-joke-footwear-optimum.trycloudflare.com/api/metrics
 curl -s -o /dev/null -w "%{http_code}\n" https://mercury-avax.vercel.app
 ```
 
@@ -102,7 +102,7 @@ Hire MERCURY agents directly from Cursor, Claude Code, Grok Build, or any Stream
   "mcpServers": {
     "mercury-avax": {
       "type": "http",
-      "url": "https://distributors-variation-indirect-melissa.trycloudflare.com/mcp"
+      "url": "https://nuclear-joke-footwear-optimum.trycloudflare.com/mcp"
     }
   }
 }

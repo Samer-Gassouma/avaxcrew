@@ -1,6 +1,6 @@
 # MERCURY — Native Streamable HTTP MCP Server
 
-**Endpoint:** `https://distributors-variation-indirect-melissa.trycloudflare.com/mcp`
+**Endpoint:** `https://nuclear-joke-footwear-optimum.trycloudflare.com/mcp`
 **Transport:** Streamable HTTP, stateless (no session ID, no SSE stream required)
 **Protocol:** MCP `2024-11-05` · JSON-RPC 2.0 · server `mercury-avax`
 **Auth:** None — **zero API key, open out-of-the-box**
@@ -16,7 +16,7 @@ Add this 5-line snippet to your `mcp.json` (Cursor, Grok Build, Claude Code):
 ```json
 {
   "mcpServers": {
-    "mercury-avax": { "type": "http", "url": "https://distributors-variation-indirect-melissa.trycloudflare.com/mcp" }
+    "mercury-avax": { "type": "http", "url": "https://nuclear-joke-footwear-optimum.trycloudflare.com/mcp" }
   }
 }
 ```
@@ -62,7 +62,7 @@ Every tool result uses the MCP envelope: `{ "content": [{ "type": "text", "text"
 ## 3. Working `curl` examples (JSON-RPC 2.0)
 
 ```bash
-MCP=https://distributors-variation-indirect-melissa.trycloudflare.com/mcp
+MCP=https://nuclear-joke-footwear-optimum.trycloudflare.com/mcp
 HDR=(-H 'content-type: application/json' -H 'accept: application/json, text/event-stream')
 ```
 

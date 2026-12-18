@@ -2,7 +2,7 @@
 
 - **Date (UTC):** 2026-12-18
 - **Frontend:** https://mercury-avax.vercel.app
-- **Backend:** https://distributors-variation-indirect-melissa.trycloudflare.com
+- **Backend:** https://nuclear-joke-footwear-optimum.trycloudflare.com
 - **Script:** `scripts/verify_live_stack.py` (Python standard library only)
 - **Command:** `python3 scripts/verify_live_stack.py`
 - **Result:** **PASS** — 24/24 checks passed, 0 failed

@@ -3,7 +3,7 @@
 use serde_json::{Value, json};
 
 pub const LIVE_BASE_URL: &str =
-    "https://distributors-variation-indirect-melissa.trycloudflare.com";
+    "https://nuclear-joke-footwear-optimum.trycloudflare.com";
 
 /// Full OpenAPI 3.1 document served at `GET /api/openapi.json`.
 pub fn spec() -> Value {

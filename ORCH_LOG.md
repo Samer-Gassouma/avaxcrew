@@ -173,7 +173,7 @@ The backend at the Render URL reports the same registry/escrow addresses via `GE
 | --- | --- | --- |
 | Frontend (Vercel) | https://mercury-avax-samers-projects-e0e34ea8.vercel.app | responds with HTTP 200 |
 | Backend (Render) | https://mercury-backend-hi2t.onrender.com | `GET /api/health` -> `ok: true`, `chain_id: 43113`, `forgeAvailable: true` |
-| Self-hosted `monastir-server` (Docker) behind a Cloudflare tunnel | https://distributors-variation-indirect-melissa.trycloudflare.com | same backend API; `/api/health` -> `ok: true`, `chain_id: 43113`, `forgeAvailable: true` |
+| Self-hosted `monastir-server` (Docker) behind a Cloudflare tunnel | https://nuclear-joke-footwear-optimum.trycloudflare.com | same backend API; `/api/health` -> `ok: true`, `chain_id: 43113`, `forgeAvailable: true` |
 
 **Live stack smoke:** `scripts/smoke_live_stack.sh` (defaults to the URLs above) -> 8/8 checks passed (frontend HTTP 200, `/health` ok=true with `forgeAvailable=true`, `/api/agents` roster, Mode A + Mode B missions created and settled, `/api/ledger`).
 

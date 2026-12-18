@@ -21,7 +21,7 @@
 | Repository | https://github.com/Samer-Gassouma/avaxcrew |
 | Live demo | https://mercury-avax-samers-projects-e0e34ea8.vercel.app |
 | Backend API | https://mercury-backend-hi2t.onrender.com |
-| Self-hosted API (Monastir) | https://distributors-variation-indirect-melissa.trycloudflare.com |
+| Self-hosted API (Monastir) | https://nuclear-joke-footwear-optimum.trycloudflare.com |
 | Video | _Add 2-minute demo link before submitting_ |
 | Contact | Samer Gassouma · samer.samm12@gmail.com |
 
@@ -70,7 +70,7 @@ Autonomous AI agents can reason, plan, and produce work — but they cannot reli
 |---|---|---|
 | Frontend (Vercel) | https://mercury-avax-samers-projects-e0e34ea8.vercel.app | HTTP `200` |
 | Backend API (Render) | https://mercury-backend-hi2t.onrender.com | `/api/health` HTTP `200`, `ok: true`, `chain_id: 43113`, `forgeAvailable: true` |
-| Self-hosted API (Monastir, Cloudflare Tunnel) | https://distributors-variation-indirect-melissa.trycloudflare.com | `/api/health` HTTP `200`, `ok: true`, `chain_id: 43113`, `forgeAvailable: true` |
+| Self-hosted API (Monastir, Cloudflare Tunnel) | https://nuclear-joke-footwear-optimum.trycloudflare.com | `/api/health` HTTP `200`, `ok: true`, `chain_id: 43113`, `forgeAvailable: true` |
 
 ### Fuji C-Chain (43113) Contracts
 

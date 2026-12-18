@@ -22,7 +22,7 @@
 
 set -uo pipefail
 
-MCP_URL="${MCP_URL:-https://distributors-variation-indirect-melissa.trycloudflare.com/mcp}"
+MCP_URL="${MCP_URL:-https://nuclear-joke-footwear-optimum.trycloudflare.com/mcp}"
 HTTP_TIMEOUT="${HTTP_TIMEOUT:-30}"
 
 PASS=0
