@@ -134,7 +134,7 @@ impl Config {
             force_simulated: env("MERCURY_FORCE_SIMULATED").is_some_and(|v| {
                 v == "1" || v.eq_ignore_ascii_case("true")
             }),
-            forge_path: env("FORGE_PATH"),
+            forge_path: env("FORGE_PATH").filter(|v| !v.is_empty()),
             forge_std_path: env("FORGE_STD_PATH"),
             mission_deadline_minutes: env("MISSION_DEADLINE_MINUTES")
                 .and_then(|v| v.parse().ok())
