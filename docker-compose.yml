@@ -1,0 +1,27 @@
+# MERCURY local stack: backend on :8000, frontend on :3000.
+# Backend secrets/keys come from backend/.env (gitignored); PORT is forced to 8000
+# here so it wins over any PORT in the env file.
+
+services:
+  backend:
+    build:
+      context: ./backend
+    env_file:
+      - backend/.env
+    environment:
+      PORT: "8000"
+    ports:
+      - "8000:8000"
+    restart: unless-stopped
+
+  frontend:
+    build:
+      context: ./frontend
+      args:
+        # Public env is baked at build time (Next.js client bundles).
+        NEXT_PUBLIC_API_URL: http://localhost:8000
+    ports:
+      - "3000:3000"
+    depends_on:
+      - backend
+    restart: unless-stopped
