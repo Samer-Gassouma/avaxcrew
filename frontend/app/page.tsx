@@ -31,6 +31,12 @@ async function api(path: string, options?: RequestInit) {
   return data;
 }
 const contracts = ['VulnVault', 'AccessVault', 'TreasuryVault'];
+const fujiContracts = [
+  { name: 'MercuryRegistry', address: '0xA1dB47907A7266a35dDae48f6d9d3095e75A18b6' },
+  { name: 'MercuryEscrow', address: '0xa40Eba23edafa19122d79A25C8b655D82d3AFA33' },
+  { name: 'AccessControlVault', address: '0x67D216A7Df3B4f05dD637ca0A484d5AE9B900e37' },
+  { name: 'AccountingPool', address: '0x6555962A703471eDc170a7b4537F4BCb2907c775' },
+];
 const waking = 'Waking backend...';
 function linked(text = '') {
   return text.split(/\b(0x[a-fA-F0-9]{64}|0x[a-fA-F0-9]{40})\b/g).map((part, i) =>
@@ -367,7 +373,6 @@ export default function Page() {
   const [runs, update] = useState<Run[]>([]),
     [agents, list] = useState<AgentInfo[]>([]),
     [id, open] = useState(''),
-    [addresses, setAddresses] = useState<Record<string, string>>({}),
     [health, ping] = useState(waking),
     [live, connect] = useState(false),
     [stream, push] = useState<MercuryEvent[]>([]),
@@ -394,7 +399,6 @@ export default function Page() {
       if (!statusLoaded) {
         api('status').then((d) => {
           if (closed) return;
-          setAddresses({ Registry: d.registryAddress, Escrow: d.escrowAddress });
           statusLoaded = Boolean(d.registryAddress && d.escrowAddress);
         }).catch(() => {});
       }
@@ -505,11 +509,34 @@ export default function Page() {
         </div>
         <h2>
           <Layers />
+          Protocol / Contracts
+        </h2>
+        <section className="contracts">
+          {fujiContracts.map((c) => (
+            <a
+              key={c.address}
+              className="contract"
+              href={'https://testnet.snowtrace.io/address/' + c.address}
+              target="_blank"
+              rel="noreferrer"
+            >
+              <div className="contract-title">
+                <span>{c.name}</span>
+                <ArrowUpRight />
+              </div>
+              <code>{c.address}</code>
+              <div className="contract-meta">
+                <span className="dot" />
+                Live
+                <span className="network">Avalanche Fuji · 43113</span>
+              </div>
+            </a>
+          ))}
+        </section>
+        <h2>
+          <Layers />
           Escrow & settlement ledger
         </h2>
-        {Object.entries(addresses).map(([name, address]) => address && (
-          <aside key={name}>{name} {linked(address)}</aside>
-        ))}
         <section className="ledger">
           <table>
             <thead>
