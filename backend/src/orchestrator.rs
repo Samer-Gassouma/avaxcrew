@@ -5406,7 +5406,10 @@ mod tests {
         let raw = deterministic_bank("auditor", "audit", "treasury-vault", "");
         let v: serde_json::Value = serde_json::from_str(&raw).unwrap();
         assert!(v["title"].as_str().unwrap().contains("withdraw"));
-        assert_eq!(v["invariant"].as_str().unwrap(), "Only the owner can move funds out of the vault");
+        assert_eq!(
+            v["invariant"].as_str().unwrap(),
+            "Only the owner can move funds out of the vault"
+        );
         let test = v["testSource"].as_str().unwrap();
         assert!(test.contains("import {TreasuryVault} from \"../src/TreasuryVault.sol\""));
         assert!(test.contains("test_invariant_onlyOwnerCanWithdraw"));
@@ -5448,7 +5451,11 @@ mod tests {
         let treasury = presets.iter().find(|p| p.id == "treasury-vault").unwrap();
         assert_eq!(treasury.name, "TreasuryVault");
         assert_eq!(treasury.contract_name, "TreasuryVault");
-        assert!(treasury.source.contains("contract TreasuryVault is IAuditTarget"));
+        assert!(
+            treasury
+                .source
+                .contains("contract TreasuryVault is IAuditTarget")
+        );
         // The preset serves the buggy source: withdraw has no owner check.
         assert!(!treasury
             .source

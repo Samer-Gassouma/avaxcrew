@@ -1374,7 +1374,8 @@ fn treasury_vault_audit() -> AuditReport {
         contract_name: "TreasuryVault".to_string(),
         summary: "The vault lets any caller move funds out with withdraw(), so the \
                   balance is unprotected. The invariant test proves the break by \
-                  simulating non-owner withdrawals on the EVM.".to_string(),
+                  simulating non-owner withdrawals on the EVM."
+            .to_string(),
         findings,
         invariant_test,
     }
@@ -3121,10 +3122,16 @@ mod tests {
         assert_eq!(finding.id, "F-01");
         assert_eq!(finding.severity, Severity::Critical);
         assert!(finding.title.to_ascii_lowercase().contains("withdraw"));
-        assert_eq!(finding.invariant, "Only the owner can move funds out of the vault");
+        assert_eq!(
+            finding.invariant,
+            "Only the owner can move funds out of the vault"
+        );
         assert!(!finding.proven && !finding.remediated);
 
-        let test = work.invariant_test.as_ref().expect("invariant test present");
+        let test = work
+            .invariant_test
+            .as_ref()
+            .expect("invariant test present");
         assert!(test.contains("pragma solidity ^0.8.24"));
         assert!(test.contains("forge-std/Test.sol"));
         assert!(test.contains("TreasuryVault"));
@@ -3352,15 +3359,26 @@ contract CustomVault {
         };
         let work = agent.execute(&task).await.unwrap();
 
-        let patched = work.patched_source.as_ref().expect("patched source present");
+        let patched = work
+            .patched_source
+            .as_ref()
+            .expect("patched source present");
         assert_ne!(patched, TREASURY_VAULT_SOURCE);
         // The one-line surgical fix: an owner check at the top of withdraw().
         assert!(patched.contains("function withdraw(address to, uint256 amount) external {\n        if (msg.sender != owner) revert NotOwner();"));
         // Surgical: exactly one guard line added, nothing else touched.
-        assert_eq!(patched.lines().count(), TREASURY_VAULT_SOURCE.lines().count() + 1);
         assert_eq!(
-            patched.matches("if (msg.sender != owner) revert NotOwner();").count(),
-            TREASURY_VAULT_SOURCE.matches("if (msg.sender != owner) revert NotOwner();").count() + 1
+            patched.lines().count(),
+            TREASURY_VAULT_SOURCE.lines().count() + 1
+        );
+        assert_eq!(
+            patched
+                .matches("if (msg.sender != owner) revert NotOwner();")
+                .count(),
+            TREASURY_VAULT_SOURCE
+                .matches("if (msg.sender != owner) revert NotOwner();")
+                .count()
+                + 1
         );
 
         let diff = work.patch_diff.as_ref().expect("diff present");
