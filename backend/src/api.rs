@@ -225,7 +225,7 @@ pub async fn status(r: &Relayer) -> Value {
 async fn health(State(a): State<Shared>) -> Json<Value> {
     let c = &a.relay.0;
     Json(
-        json!({"ok":true,"chain_id":c.chain_id,"rpc_mode":if live(c){"live"}else{"sim"},"contracts_configured":c.registry_address.is_some()&&c.escrow_address.is_some(),"uptime_secs":a.started.elapsed().as_secs(),"blockNumber":a.relay.block_number().await,"forgeAvailable":c.forge_path.is_some()}),
+        json!({"ok":true,"chain_id":c.chain_id,"rpc_mode":if live(c){"live"}else{"sim"},"contracts_configured":c.registry_address.is_some()&&c.escrow_address.is_some(),"uptime_secs":a.started.elapsed().as_secs(),"blockNumber":a.relay.block_number().await,"forgeAvailable":crate::verifier::forge_available_with(c.forge_path.as_deref().map(std::path::Path::new))}),
     )
 }
 async fn create(
@@ -438,20 +438,58 @@ mod tests {
         assert_eq!(body["chain_id"], chain_id);
         assert_eq!(body["rpc_mode"], "sim");
         assert_eq!(body["contracts_configured"], false);
+        assert!(body["forgeAvailable"].is_boolean());
         assert!(body["uptime_secs"].is_u64());
     }
 
     #[tokio::test]
-    async fn cors_allows_vercel_and_localhost_only() {
+    async fn health_reports_configured_forge_path_availability() {
+        let dir = std::env::temp_dir().join(format!(
+            "mercury-forge-health-{}",
+            std::process::id()
+        ));
+        std::fs::create_dir_all(&dir).unwrap();
+        let forge = dir.join("forge");
+        std::fs::write(&forge, b"#!/bin/sh\n").unwrap();
+
+        let mut config = Config::load();
+        config.force_simulated = true;
+        config.forge_path = Some(forge.to_string_lossy().into_owned());
+        let response = router(Relayer(config.clone()))
+            .oneshot(Request::get("/health").body(Body::empty()).unwrap())
+            .await
+            .unwrap();
+        let body: Value =
+            serde_json::from_slice(&to_bytes(response.into_body(), 1024).await.unwrap()).unwrap();
+        assert_eq!(body["forgeAvailable"], true);
+
+        config.forge_path = Some(dir.join("missing-forge").to_string_lossy().into_owned());
+        let response = router(Relayer(config))
+            .oneshot(Request::get("/health").body(Body::empty()).unwrap())
+            .await
+            .unwrap();
+        let body: Value =
+            serde_json::from_slice(&to_bytes(response.into_body(), 1024).await.unwrap()).unwrap();
+        assert_eq!(body["forgeAvailable"], false);
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[tokio::test]
+    async fn cors_allows_vercel_trycloudflare_and_localhost_only() {
         let mut config = Config::load();
         config.force_simulated = true;
         let app = router(Relayer(config));
         for allowed in [
             "http://localhost:3000",
+            "http://127.0.0.1:3000",
             "https://mercury-avax.vercel.app",
+            "https://mercury-avax-samers-projects-e0e34ea8.vercel.app",
             "https://mercury-avax-staging.vercel.app",
             "https://mercury-avax-deploy-abc123.vercel.app",
             "https://some-other-project.vercel.app",
+            "https://mercury-avax.trycloudflare.com",
+            "https://brave-lion-random-words.trycloudflare.com",
         ] {
             let response = app
                 .clone()
@@ -475,6 +513,12 @@ mod tests {
             "https://vercel.app",
             "https://mercury-avax.vercel.app.evil.com",
             "http://mercury-avax.vercel.app",
+            "https://.vercel.app",
+            "https://trycloudflare.com",
+            "https://evil-trycloudflare.com",
+            "https://mercury-avax.trycloudflare.com.evil.com",
+            "http://mercury-avax.trycloudflare.com",
+            "https://.trycloudflare.com",
         ] {
             let response = app
                 .clone()
@@ -501,8 +545,32 @@ fn cors_allows(origin: &HeaderValue, _req: &RequestParts) -> bool {
     let Ok(raw) = origin.to_str() else {
         return false;
     };
-    let o = raw.trim_end_matches('/');
+    let o = raw.trim_end_matches('/').to_ascii_lowercase();
     o == "http://localhost:3000"
         || o == "http://127.0.0.1:3000"
-        || (o.starts_with("https://") && o.ends_with(".vercel.app"))
+        || is_https_subdomain(&o, "vercel.app")
+        || is_https_subdomain(&o, "trycloudflare.com")
+}
+
+/// Matches `https://<non-empty-subdomain>.<domain>` with valid DNS labels,
+/// rejecting bare domains, other schemes, ports, paths and suffix tricks.
+fn is_https_subdomain(origin: &str, domain: &str) -> bool {
+    let Some(host) = origin.strip_prefix("https://") else {
+        return false;
+    };
+    let Some(subdomain) = host.strip_suffix(domain) else {
+        return false;
+    };
+    let Some(subdomain) = subdomain.strip_suffix('.') else {
+        return false;
+    };
+    !subdomain.is_empty()
+        && subdomain.split('.').all(|label| {
+            !label.is_empty()
+                && !label.starts_with('-')
+                && !label.ends_with('-')
+                && label
+                    .bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || b == b'-')
+        })
 }

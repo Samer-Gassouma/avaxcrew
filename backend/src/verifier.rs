@@ -348,35 +348,63 @@ pub fn content_hash(text: &str) -> String {
 // forge discovery and execution
 // ---------------------------------------------------------------------------
 
-/// Resolve the forge binary: explicit path, `MERCURY_FORGE_BIN`, `~/.foundry/bin/forge`,
-/// then `forge` on `PATH`.
+/// System-wide install locations checked after `FORGE_PATH` / `MERCURY_FORGE_BIN`
+/// and `~/.foundry/bin/forge`. Containers install Foundry here, and `PATH` is
+/// not always inherited by the server process.
+const SYSTEM_FORGE_PATHS: &[&str] = &["/usr/local/bin/forge"];
+
+/// Resolve the forge binary: explicit path, `MERCURY_FORGE_BIN`,
+/// `~/.foundry/bin/forge`, `/usr/local/bin/forge`, then `forge` on `PATH`.
 pub fn locate_forge(explicit: Option<&Path>) -> Result<PathBuf, VerifierError> {
+    let env_bin = std::env::var("MERCURY_FORGE_BIN").ok();
+    let home = std::env::var_os("HOME").map(PathBuf::from);
+    let path_env = std::env::var_os("PATH");
+    let system_paths = SYSTEM_FORGE_PATHS.iter().map(Path::new).collect::<Vec<_>>();
+    locate_forge_in(
+        explicit,
+        env_bin.as_deref(),
+        home.as_deref(),
+        path_env.as_deref(),
+        &system_paths,
+    )
+}
+
+fn locate_forge_in(
+    explicit: Option<&Path>,
+    env_bin: Option<&str>,
+    home: Option<&Path>,
+    path_env: Option<&std::ffi::OsStr>,
+    system_paths: &[&Path],
+) -> Result<PathBuf, VerifierError> {
     let mut searched: Vec<String> = Vec::new();
-    if let Some(p) = explicit {
+    let check = |p: &Path, searched: &mut Vec<String>| -> Option<PathBuf> {
         searched.push(p.display().to_string());
-        if p.is_file() {
-            return Ok(p.to_path_buf());
-        }
+        p.is_file().then(|| p.to_path_buf())
+    };
+    if let Some(p) = explicit.filter(|p| !p.as_os_str().is_empty()) {
+        return check(p, &mut searched).ok_or(VerifierError::ForgeNotFound { searched });
     }
-    if let Ok(env_bin) = std::env::var("MERCURY_FORGE_BIN") {
-        let p = PathBuf::from(&env_bin);
-        searched.push(p.display().to_string());
-        if p.is_file() {
+    if let Some(p) = env_bin
+        .filter(|v| !v.is_empty())
+        .and_then(|v| check(Path::new(v), &mut searched))
+    {
+        return Ok(p);
+    }
+    if let Some(p) = home
+        .map(|h| h.join(".foundry/bin/forge"))
+        .and_then(|p| check(&p, &mut searched))
+    {
+        return Ok(p);
+    }
+    for system in system_paths {
+        if let Some(p) = check(system, &mut searched) {
             return Ok(p);
         }
     }
-    if let Ok(home) = std::env::var("HOME") {
-        let p = Path::new(&home).join(".foundry/bin/forge");
-        searched.push(p.display().to_string());
-        if p.is_file() {
-            return Ok(p);
-        }
-    }
-    if let Some(paths) = std::env::var_os("PATH") {
-        for dir in std::env::split_paths(&paths) {
+    if let Some(paths) = path_env {
+        for dir in std::env::split_paths(paths) {
             let p = dir.join("forge");
-            searched.push(p.display().to_string());
-            if p.is_file() {
+            if let Some(p) = check(&p, &mut searched) {
                 return Ok(p);
             }
         }
@@ -387,6 +415,12 @@ pub fn locate_forge(explicit: Option<&Path>) -> Result<PathBuf, VerifierError> {
 /// True when a usable forge binary can be resolved.
 pub fn forge_available() -> bool {
     locate_forge(None).is_ok()
+}
+
+/// True when a usable forge binary can be resolved using an optional
+/// configured override (`FORGE_PATH`).
+pub fn forge_available_with(explicit: Option<&Path>) -> bool {
+    locate_forge(explicit).is_ok()
 }
 
 /// Run `forge test --json` inside `project_dir`, bounded by `timeout`.
@@ -1721,6 +1755,65 @@ contract FunctionalTest {
     fn project_dir_is_deterministic() {
         assert_eq!(project_dir(3, 2), project_dir(3, 2));
         assert_ne!(project_dir(3, 2), project_dir(3, 3));
+    }
+
+    #[test]
+    fn locate_forge_detects_system_and_path_installs() {
+        let dir = std::env::temp_dir().join(format!(
+            "mercury-locate-forge-{}",
+            std::process::id()
+        ));
+        let home = dir.join("home");
+        let path_bin = dir.join("path-bin");
+        let system_bin = dir.join("usr-local-bin");
+        std::fs::create_dir_all(&home).unwrap();
+        std::fs::create_dir_all(&path_bin).unwrap();
+        std::fs::create_dir_all(&system_bin).unwrap();
+        let path_forge = path_bin.join("forge");
+        std::fs::write(&path_forge, b"#!/bin/sh\n").unwrap();
+
+        let via_path = locate_forge_in(
+            None,
+            None,
+            Some(&home),
+            Some(path_bin.as_os_str()),
+            &[],
+        )
+        .unwrap();
+        assert_eq!(via_path, path_forge);
+
+        let system_forge = system_bin.join("forge");
+        std::fs::write(&system_forge, b"#!/bin/sh\n").unwrap();
+        let via_system =
+            locate_forge_in(None, None, Some(&home), Some(home.as_os_str()), &[&system_forge])
+                .unwrap();
+        assert_eq!(via_system, system_forge);
+        assert!(SYSTEM_FORGE_PATHS.contains(&"/usr/local/bin/forge"));
+
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn locate_forge_explicit_missing_path_does_not_fall_back() {
+        let dir = std::env::temp_dir().join(format!(
+            "mercury-locate-forge-missing-{}",
+            std::process::id()
+        ));
+        let path_bin = dir.join("path-bin");
+        std::fs::create_dir_all(&path_bin).unwrap();
+        let path_forge = path_bin.join("forge");
+        std::fs::write(&path_forge, b"#!/bin/sh\n").unwrap();
+        let missing = dir.join("missing-forge");
+        let err = locate_forge_in(
+            Some(&missing),
+            None,
+            None,
+            Some(path_bin.as_os_str()),
+            &[],
+        )
+        .unwrap_err();
+        assert!(matches!(err, VerifierError::ForgeNotFound { .. }));
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     /// Full Mode A proof + remediation against the real local EVM runner.
