@@ -222,6 +222,9 @@ pub async fn status(r: &Relayer) -> Value {
     let c = &r.0;
     json!({"ok":block.is_some(),"network":"Fuji","chainId":c.chain_id,"blockNumber":block,"registryAddress":c.registry_address,"escrowAddress":c.escrow_address,"buyerAddress":c.buyer_address,"forceSimulated":c.force_simulated,"engineMode":if live(c) && fuji_ready(c){"live"}else{"simulated"},"port":c.port})
 }
+async fn openapi_spec() -> Json<Value> {
+    Json(crate::openapi::spec())
+}
 async fn health(State(a): State<Shared>) -> Json<Value> {
     let c = &a.relay.0;
     Json(
@@ -377,6 +380,7 @@ pub fn router(relayer: Relayer) -> Router {
     Router::new()
         .route("/health", get(health))
         .route("/api/health", get(health))
+        .route("/api/openapi.json", get(openapi_spec))
         .route(
             "/api/status",
             get(|State(a): State<Shared>| async move { Json(status(&a.relay).await) }),
@@ -453,6 +457,40 @@ mod tests {
             serde_json::from_slice(&to_bytes(response.into_body(), 1024).await.unwrap()).unwrap();
         assert_eq!(body["ok"], false);
         assert!(body["blockNumber"].is_null());
+    }
+
+    #[tokio::test]
+    async fn openapi_endpoint_returns_valid_json_spec() {
+        let mut config = Config::load();
+        config.force_simulated = true;
+        let response = router(Relayer(config))
+            .oneshot(
+                Request::get("/api/openapi.json")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(response.status(), 200);
+        assert_eq!(
+            response.headers().get("content-type"),
+            Some(&HeaderValue::from_static("application/json"))
+        );
+        let body: Value =
+            serde_json::from_slice(&to_bytes(response.into_body(), 200_000).await.unwrap()).unwrap();
+        assert_eq!(body["openapi"], "3.1.0");
+        assert!(body["info"]["title"].is_string());
+        for path in [
+            "/health",
+            "/api/status",
+            "/api/agents",
+            "/api/missions",
+            "/api/missions/{id}",
+            "/api/ledger",
+            "/ws",
+        ] {
+            assert!(body["paths"][path].is_object(), "missing path {path}");
+        }
     }
 
     #[tokio::test]
