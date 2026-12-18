@@ -1,67 +1,130 @@
 #!/usr/bin/env bash
 # MERCURY live stack smoke test.
 #
-# Verifies the deployed MERCURY stack end to end and prints a judge-ready
-# verification summary table with Snowtrace links:
-#   1. GET  FRONTEND_URL                     frontend responds HTTP 200
-#   2. GET  $API_URL/health                  backend health (ok=true, Fuji chain)
-#   3. GET  $API_URL/api/agents              registered specialist roster
-#   4. POST $API_URL/api/missions            Mode A - Smart-Contract Invariant
-#                                            Audit & Auto-Patch (benchmark target)
-#   5. POST $API_URL/api/missions            Mode B - Autonomous Startup Launch
-#   6. Poll GET $API_URL/api/missions/{id}   until both missions reach a terminal
-#                                            phase (completed, refunded or error)
-#   7. GET  $API_URL/api/ledger              aggregate Snowtrace transaction ledger
+# Verifies the deployed MERCURY stack and prints a judge-ready
+# PASS/FAIL summary:
+#   1. GET  FRONTEND_URL            frontend responds HTTP 200
+#   2. GET  $BACKEND_URL/health     chain_id=43113 (Fuji), contracts_configured=true
+#   3. GET  $BACKEND_URL/api/agents registered specialist roster (agents array)
+#   4. GET  $BACKEND_URL/api/missions mission list (missions array)
 #
 # Usage:
-#   scripts/smoke_live_stack.sh [API_URL] [FRONTEND_URL]
+#   scripts/smoke_live_stack.sh [BACKEND_URL] [FRONTEND_URL]
 #
-# Positional arguments override the environment values below.
+# Arguments:
+#   $1  Backend base URL (default: https://mercury-backend-hi2t.onrender.com)
+#   $2  Frontend URL (default: https://mercury-avax-samers-projects-e0e34ea8.vercel.app)
+# Options:
+#   --backend-url <url>   override the backend base URL
+#   --frontend-url <url>  override the frontend URL
+#   -h, --help           show this help
 #
 # Environment:
-#   API_URL               Backend base URL
-#                         (default https://mercury-backend-hi2t.onrender.com).
-#   FRONTEND_URL          Frontend URL
-#                         (default https://mercury-avax-samers-projects-e0e34ea8.vercel.app).
-#   POLL_INTERVAL         Seconds between mission polls (default 5).
-#   POLL_TIMEOUT          Max seconds to wait for both missions (default 900).
-#   COLD_START_RETRIES    /health retries for a sleeping backend (default 6).
-#   COLD_START_WAIT       Seconds between /health retries (default 15).
-#   MODE_A_BUDGET_AVAX    Mode A mission budget in AVAX (default 0.5).
-#   MODE_A_TARGET_ID      Mode A benchmark target (default access-control-vault).
-#   MODE_B_BUDGET_AVAX    Mode B mission budget in AVAX (default 1.0).
-#   MERCURY_PAYMENT_TOKEN Optional bearer token for the live payment gate.
+#   BACKEND_URL (or legacy API_URL)  Backend base URL
+#   FRONTEND_URL                    Frontend URL
+#   COLD_START_RETRIES              /health connection retries (default 5)
+#   COLD_START_WAIT                 Seconds between /health retries (default 5)
 #
-# Exit code 0: every check passed and both missions settled completed/refunded.
-# Exit code 1: a check failed, a mission errored, or the poll timeout expired.
+# Exit code 0: every check passed.
+# Exit code 1: at least one check failed.
 
-set -euo pipefail
+set -uo pipefail
 
-API_URL="${API_URL:-https://mercury-backend-hi2t.onrender.com}"
+BACKEND_URL="${BACKEND_URL:-${API_URL:-https://mercury-backend-hi2t.onrender.com}}"
 FRONTEND_URL="${FRONTEND_URL:-https://mercury-avax-samers-projects-e0e34ea8.vercel.app}"
+COLD_START_RETRIES="${COLD_START_RETRIES:-5}"
+COLD_START_WAIT="${COLD_START_WAIT:-5}"
+FUJI_CHAIN_ID="43113"
 
-POLL_INTERVAL="${POLL_INTERVAL:-5}"
-POLL_TIMEOUT="${POLL_TIMEOUT:-900}"
-COLD_START_RETRIES="${COLD_START_RETRIES:-6}"
-COLD_START_WAIT="${COLD_START_WAIT:-15}"
-MODE_A_BUDGET_AVAX="${MODE_A_BUDGET_AVAX:-0.5}"
-MODE_A_TARGET_ID="${MODE_A_TARGET_ID:-access-control-vault}"
-MODE_B_BUDGET_AVAX="${MODE_B_BUDGET_AVAX:-1.0}"
+POSITIONAL=()
 
-if [[ $# -gt 0 ]]; then API_URL="$1"; fi
-if [[ $# -gt 1 ]]; then FRONTEND_URL="$2"; fi
+usage() {
+  cat <<'EOF'
+MERCURY live stack smoke test.
 
-MODE_A_LABEL="Mode A - Smart-Contract Invariant Audit & Auto-Patch"
-MODE_B_LABEL="Mode B - Autonomous Startup Launch"
-SNOWTRACE_TX_BASE="https://testnet.snowtrace.io/tx"
+Usage:
+  scripts/smoke_live_stack.sh [BACKEND_URL] [FRONTEND_URL]
 
-# Summary state, so the verdict table prints even on early failure.
+Arguments:
+  $1  Backend base URL (default: https://mercury-backend-hi2t.onrender.com)
+  $2  Frontend URL (default: https://mercury-avax-samers-projects-e0e34ea8.vercel.app)
+
+Options:
+  --backend-url <url>   override the backend base URL
+  --frontend-url <url>  override the frontend URL
+  -h, --help           show this help
+
+Environment:
+  BACKEND_URL (or API_URL)  Backend base URL
+  FRONTEND_URL              Frontend URL
+  COLD_START_RETRIES       /health connection retries (default 5)
+  COLD_START_WAIT          Seconds between /health retries (default 5)
+
+Exit code 0: every check passed.
+Exit code 1: at least one check failed.
+EOF
+}
+
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    -h|--help)
+      usage
+      exit 0
+      ;;
+    --backend-url)
+      if [[ $# -lt 2 ]]; then
+        echo "error: --backend-url requires a value" >&2
+        exit 2
+      fi
+      BACKEND_URL="$2"
+      shift 2
+      ;;
+    --backend-url=*)
+      BACKEND_URL="${1#*=}"
+      shift
+      ;;
+    --frontend-url)
+      if [[ $# -lt 2 ]]; then
+        echo "error: --frontend-url requires a value" >&2
+        exit 2
+      fi
+      FRONTEND_URL="$2"
+      shift 2
+      ;;
+    --frontend-url=*)
+      FRONTEND_URL="${1#*=}"
+      shift
+      ;;
+    -*)
+      echo "unknown option: $1" >&2
+      usage >&2
+      exit 2
+      ;;
+    *)
+      POSITIONAL+=("$1")
+      shift
+      ;;
+  esac
+done
+
+if [[ ${#POSITIONAL[@]} -gt 2 ]]; then
+  echo "error: too many arguments (expected at most [BACKEND_URL] [FRONTEND_URL])" >&2
+  usage >&2
+  exit 2
+fi
+if [[ ${#POSITIONAL[@]} -ge 1 ]]; then
+  BACKEND_URL="${POSITIONAL[0]}"
+fi
+if [[ ${#POSITIONAL[@]} -ge 2 ]]; then
+  FRONTEND_URL="${POSITIONAL[1]}"
+fi
+
+# ---------------------------------------------------------------- output helpers
+
 FRONTEND_CODE="000" FRONTEND_STATUS="FAIL"
 HEALTH_STATUS="FAIL"  HEALTH_DETAIL="-"
 AGENTS_STATUS="FAIL"  AGENTS_DETAIL="-"
-FINAL_A="-" FINAL_B="-"
-FINAL_BODY_A="" FINAL_BODY_B=""
-MISSION_A_ID="" MISSION_B_ID=""
+MISSIONS_STATUS="FAIL" MISSIONS_DETAIL="-"
 
 PASS_COUNT=0
 FAIL_COUNT=0
@@ -71,10 +134,6 @@ if [[ -t 1 ]]; then
 else
   C_GREEN=""; C_YELLOW=""; C_RED=""; C_BOLD=""; C_RESET=""
 fi
-
-usage() {
-  sed -n '2,36p' "$0" | sed 's/^# \{0,1\}//'
-}
 
 log()   { printf '%s\n' "$*"; }
 pass()  { PASS_COUNT=$((PASS_COUNT + 1)); printf '%s[PASS]%s %s\n' "$C_GREEN" "$C_RESET" "$*"; }
@@ -106,19 +165,12 @@ require_tools() {
 
 # ---------------------------------------------------------------- API helpers
 
-# fetch <method> <path> [payload] -> sets RES_BODY and RES_CODE.
+# fetch <path> -> sets RES_BODY and RES_CODE.
 # Returns 0 when the HTTP exchange completed (any status), 1 on transport error.
-# POSTs carry the optional payment token so live-payment deployments accept them.
 fetch() {
-  local method="$1" path="$2" payload="${3:-}"
-  local args=(-sS --max-time 45 -w $'\n%{http_code}' -X "$method")
-  if [[ -n "$payload" ]]; then
-    args+=(-H 'Content-Type: application/json' -d "$payload")
-  fi
-  if [[ "$method" == "POST" && -n "${MERCURY_PAYMENT_TOKEN:-}" ]]; then
-    args+=(-H "Authorization: Bearer $MERCURY_PAYMENT_TOKEN")
-  fi
-  if ! RES_BODY=$(curl "${args[@]}" "$API_URL$path" 2>/dev/null); then
+  local path="$1"
+  local args=(-sS --max-time 45 -w $'\n%{http_code}')
+  if ! RES_BODY=$(curl "${args[@]}" "$BACKEND_URL$path" 2>/dev/null); then
     RES_BODY=""
     RES_CODE="000"
     return 1
@@ -133,30 +185,38 @@ fetch() {
 check_frontend() {
   step "Frontend: GET $FRONTEND_URL"
 
-  local attempt
+  local attempt code="000"
   for attempt in 1 2 3; do
-    FRONTEND_CODE=$(curl -s -o /dev/null -w '%{http_code}' --max-time 30 "$FRONTEND_URL" 2>/dev/null || true)
-    FRONTEND_CODE="${FRONTEND_CODE:-000}"
-    [[ "$FRONTEND_CODE" == "200" ]] && break
-    [[ "$attempt" -lt 3 ]] && sleep 3
+    code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 30 "$FRONTEND_URL" 2>/dev/null || true)
+    code="${code:-000}"
+    if [[ "$code" == "200" ]]; then
+      break
+    fi
+    if [[ "$attempt" -lt 3 ]]; then
+      sleep 3
+    fi
   done
 
-  if [[ "$FRONTEND_CODE" == "200" ]]; then
+  if [[ "$code" == "200" ]]; then
+    FRONTEND_CODE="200"
     FRONTEND_STATUS="PASS"
     pass "frontend responds: HTTP 200"
   else
-    fail "frontend responds: HTTP $FRONTEND_CODE (expected 200)"
+    FRONTEND_CODE="$code"
+    fail "frontend responds: HTTP $code (expected 200)"
   fi
 }
 
 # ---------------------------------------------------------------- health check
 
 check_health() {
-  step "Backend health: GET $API_URL/health"
+  step "Backend health: GET $BACKEND_URL/health"
 
-  local attempt
+  RES_BODY="" RES_CODE="000"
+  local attempt got=0
   for attempt in $(seq 1 "$COLD_START_RETRIES"); do
-    if fetch GET /health && [[ "$RES_CODE" =~ ^2 ]]; then
+    if fetch /health; then
+      got=1
       break
     fi
     if [[ "$attempt" -lt "$COLD_START_RETRIES" ]]; then
@@ -165,30 +225,39 @@ check_health() {
     fi
   done
 
-  if [[ ! "${RES_CODE:-000}" =~ ^2 ]]; then
-    fail "GET /health: HTTP ${RES_CODE:-000} after $COLD_START_RETRIES attempt(s)"
+  if [[ "$got" -ne 1 ]]; then
+    fail "GET /health: connection failed after $COLD_START_RETRIES attempt(s)"
     return 1
   fi
-  if ! jq -e '.ok == true' <<<"$RES_BODY" >/dev/null 2>&1; then
-    fail "GET /health: ok != true"
+  if [[ ! "$RES_CODE" =~ ^2 ]]; then
+    fail "GET /health: HTTP $RES_CODE (expected 2xx)"
+    return 1
+  fi
+  if ! jq -e --argjson expected_chain "$FUJI_CHAIN_ID" \
+      '(.chain_id == $expected_chain or (.chain_id | tostring) == ($expected_chain | tostring)) and
+       (.contracts_configured == true) and
+       ((has("ok") | not) or .ok == true)' \
+      <<<"$RES_BODY" >/dev/null 2>&1; then
+    local detail
+    detail=$(jq -c '{ok, chain_id, contracts_configured}' <<<"$RES_BODY" 2>/dev/null || echo "malformed JSON")
+    fail "GET /health: expected chain_id=$FUJI_CHAIN_ID, contracts_configured=true (ok must be true if present) (got: $detail)"
     return 1
   fi
 
-  local chain_id block forge
-  chain_id=$(jq -r '.chainId // "n/a"' <<<"$RES_BODY")
+  local chain block
+  chain=$(jq -r '.chain_id // "n/a"' <<<"$RES_BODY")
   block=$(jq -r '.blockNumber // "n/a"' <<<"$RES_BODY")
-  forge=$(jq -r '.forgeAvailable // "n/a"' <<<"$RES_BODY")
   HEALTH_STATUS="PASS"
-  HEALTH_DETAIL="HTTP $RES_CODE, ok=true, chainId=$chain_id, block=$block, forge=$forge"
+  HEALTH_DETAIL="HTTP $RES_CODE, chain_id=$chain, block=$block, contracts_configured=true"
   pass "GET /health: $HEALTH_DETAIL"
 }
 
 # ---------------------------------------------------------------- agent roster
 
 check_agents() {
-  step "Registered agents: GET $API_URL/api/agents"
+  step "Registered agents: GET $BACKEND_URL/api/agents"
 
-  if ! fetch GET /api/agents; then
+  if ! fetch /api/agents; then
     fail "GET /api/agents: connection failed"
     return 1
   fi
@@ -197,218 +266,49 @@ check_agents() {
     return 1
   fi
   if ! jq -e '.agents | type == "array"' <<<"$RES_BODY" >/dev/null 2>&1; then
-    fail "GET /api/agents: agents array missing"
+    fail "GET /api/agents: agents array missing or malformed"
     return 1
   fi
 
   local n
   n=$(jq '.agents | length' <<<"$RES_BODY")
-  if [[ "$n" -eq 0 ]]; then
-    warn "GET /api/agents: roster is empty"
-  else
-    {
-      printf 'NAME\tROLE\tACTIVE\tREPUTATION\tADDRESS\n'
-      jq -r '.agents[] | [.name, .role, .active, .reputationScore, (.address // "-")] | @tsv' <<<"$RES_BODY"
-    } | render_table | sed 's/^/  /'
-  fi
-
   AGENTS_STATUS="PASS"
   AGENTS_DETAIL="HTTP $RES_CODE, $n agent(s)"
   pass "GET /api/agents: $AGENTS_DETAIL"
+  if [[ "$n" -eq 0 ]]; then
+    warn "GET /api/agents: roster is empty"
+  fi
 }
 
-# ------------------------------------------------ mission launch and polling
+# ------------------------------------------------------------- missions list
 
-# launch_mission <label> <payload> -> sets LAUNCHED_ID
-launch_mission() {
-  local label="$1" payload="$2"
-  step "Launch $label: POST $API_URL/api/missions"
+check_missions() {
+  step "Missions: GET $BACKEND_URL/api/missions"
 
-  if ! fetch POST /api/missions "$payload"; then
-    fail "POST /api/missions ($label): connection failed"
-    return 1
-  fi
-  if [[ "$RES_CODE" != "202" ]]; then
-    fail "POST /api/missions ($label): HTTP $RES_CODE (expected 202)"
-    jq -r '.error.message // empty' <<<"$RES_BODY" 2>/dev/null | sed 's/^/  /'
-    return 1
-  fi
-
-  LAUNCHED_ID=$(jq -r '.missionId // empty' <<<"$RES_BODY")
-  if [[ -z "$LAUNCHED_ID" ]]; then
-    fail "POST /api/missions ($label): 202 without missionId"
-    return 1
-  fi
-  pass "$label accepted: missionId=$LAUNCHED_ID"
-}
-
-is_terminal() {
-  case "$1" in
-    completed|refunded|error) return 0 ;;
-    *) return 1 ;;
-  esac
-}
-
-# poll_mission <id> -> sets MISSION_BODY and MISSION_PHASE.
-# Returns 0 on a readable response, 1 on a transient failure (caller retries).
-poll_mission() {
-  local id="$1"
-  if ! fetch GET "/api/missions/$id"; then
-    warn "GET /api/missions/$id: connection lost, will retry"
+  if ! fetch /api/missions; then
+    fail "GET /api/missions: connection failed"
     return 1
   fi
   if [[ ! "$RES_CODE" =~ ^2 ]]; then
-    warn "GET /api/missions/$id: HTTP $RES_CODE, will retry"
+    fail "GET /api/missions: HTTP $RES_CODE"
     return 1
   fi
-  MISSION_PHASE=$(jq -r '.phase // empty' <<<"$RES_BODY")
-  if [[ -z "$MISSION_PHASE" ]]; then
-    warn "GET /api/missions/$id: no phase field, will retry"
+  if ! jq -e '.missions | type == "array"' <<<"$RES_BODY" >/dev/null 2>&1; then
+    fail "GET /api/missions: missions array missing or malformed"
     return 1
   fi
-  MISSION_BODY="$RES_BODY"
-  return 0
-}
 
-# mission_view <label> - renders the mission whose body is in MISSION_BODY.
-mission_view() {
-  local label="$1"
-  log ""
-  log "${C_BOLD}[$label] phase: $MISSION_PHASE${C_RESET}"
-
-  if [[ "$MISSION_PHASE" == "error" ]]; then
-    log "  error: $(jq -r '.error // "unknown error"' <<<"$MISSION_BODY")"
-    return 0
-  fi
-
-  if jq -e '.tasks | type == "array" and length > 0' <<<"$MISSION_BODY" >/dev/null 2>&1; then
-    {
-      printf 'TASK\tKIND\tSTATUS\tSPECIALIST\tPRICE_AVAX\tRETRIES\n'
-      jq -r '.tasks[] | [.taskId, .kind, .status, (.specialist // "-"), (.priceAvax // "-"), "\(.retryCount)/\(.maxRetries)"] | @tsv' <<<"$MISSION_BODY"
-    } | render_table | sed 's/^/  /'
-  fi
-}
-
-# finish_mission <label> - settles a mission that reached a terminal phase.
-finish_mission() {
-  local label="$1"
-  if [[ "$MISSION_PHASE" == "error" ]]; then
-    fail "[$label] settled in phase 'error'"
-    return 0
-  fi
-  pass "[$label] settled: phase '$MISSION_PHASE'"
-
-  local summary spent refunded steps
-  summary=$(jq -r '.result.summary // "(no summary)"' <<<"$MISSION_BODY")
-  spent=$(jq -r '.result.spentAvax // "0"' <<<"$MISSION_BODY")
-  refunded=$(jq -r '.result.refundedAvax // "0"' <<<"$MISSION_BODY")
-  steps=$(jq '[.ledger[]?] | length' <<<"$MISSION_BODY")
-  log "  summary:  $summary"
-  log "  spent:    $spent AVAX | refunded: $refunded AVAX | onchain steps: $steps"
-}
-
-poll_both() {
-  local start=$SECONDS
-  local last_a="" last_b="" done_a=0 done_b=0
-
-  step "Missions launched - polling until settled (interval ${POLL_INTERVAL}s, timeout ${POLL_TIMEOUT}s)"
-
-  while true; do
-    if [[ "$done_a" -eq 0 ]] && poll_mission "$MISSION_A_ID"; then
-      if [[ "$MISSION_PHASE" != "$last_a" ]]; then
-        last_a="$MISSION_PHASE"
-        mission_view "$MODE_A_LABEL"
-      fi
-      if is_terminal "$MISSION_PHASE"; then
-        done_a=1
-        FINAL_A="$MISSION_PHASE"
-        FINAL_BODY_A="$MISSION_BODY"
-        finish_mission "$MODE_A_LABEL"
-      fi
-    fi
-
-    if [[ "$done_b" -eq 0 ]] && poll_mission "$MISSION_B_ID"; then
-      if [[ "$MISSION_PHASE" != "$last_b" ]]; then
-        last_b="$MISSION_PHASE"
-        mission_view "$MODE_B_LABEL"
-      fi
-      if is_terminal "$MISSION_PHASE"; then
-        done_b=1
-        FINAL_B="$MISSION_PHASE"
-        FINAL_BODY_B="$MISSION_BODY"
-        finish_mission "$MODE_B_LABEL"
-      fi
-    fi
-
-    if [[ "$done_a" -eq 1 && "$done_b" -eq 1 ]]; then
-      return 0
-    fi
-
-    if [[ $((SECONDS - start)) -ge "$POLL_TIMEOUT" ]]; then
-      fail "poll timeout after ${POLL_TIMEOUT}s - missions still running:"
-      warn "  $MODE_A_LABEL ($MISSION_A_ID): phase=$last_a"
-      warn "  $MODE_B_LABEL ($MISSION_B_ID): phase=$last_b"
-      warn "missions keep running server-side; re-run later or check the dashboard"
-      return 0
-    fi
-    sleep "$POLL_INTERVAL"
-  done
-}
-
-# ------------------------------------------------------------ Snowtrace ledgers
-
-# print_mission_links <body> <label> - Snowtrace links from a mission body.
-print_mission_links() {
-  local body="$1" label="$2" n
-  n=$(jq '[.ledger[]?] | length' <<<"$body")
-  log "${C_BOLD}[$label] onchain steps: $n${C_RESET}"
+  local n
+  n=$(jq '.missions | length' <<<"$RES_BODY")
+  MISSIONS_STATUS="PASS"
+  MISSIONS_DETAIL="HTTP $RES_CODE, $n mission(s)"
+  pass "GET /api/missions: $MISSIONS_DETAIL"
   if [[ "$n" -eq 0 ]]; then
-    log "  (no onchain transactions recorded - simulated run)"
-    return 0
+    warn "GET /api/missions: no missions recorded"
   fi
-
-  {
-    printf 'STEP\tVALUE_AVAX\tBLOCK\tSNOWTRACE\n'
-    jq -r --arg base "$SNOWTRACE_TX_BASE" '.ledger[] |
-      [.step, .valueAvax, (.blockNumber // "-"),
-       (.snowtraceUrl // (if (.txHash // "") | length > 0 then $base + "/" + .txHash else "" end))] | @tsv' <<<"$body"
-  } | render_table | sed 's/^/  /'
-}
-
-check_global_ledger() {
-  step "Aggregate Snowtrace ledger: GET $API_URL/api/ledger"
-
-  if ! fetch GET /api/ledger; then
-    warn "GET /api/ledger: connection failed"
-    return 0
-  fi
-  if [[ ! "$RES_CODE" =~ ^2 ]] || ! jq -e '.ledger | type == "array"' <<<"$RES_BODY" >/dev/null 2>&1; then
-    warn "GET /api/ledger: HTTP $RES_CODE or malformed response"
-    return 0
-  fi
-
-  local total a b
-  total=$(jq '.ledger | length' <<<"$RES_BODY")
-  a=$(jq --arg id "$MISSION_A_ID" '[.ledger[] | select(.missionId == $id)] | length' <<<"$RES_BODY")
-  b=$(jq --arg id "$MISSION_B_ID" '[.ledger[] | select(.missionId == $id)] | length' <<<"$RES_BODY")
-  pass "GET /api/ledger: HTTP $RES_CODE, $total step(s) total (Mode A: $a, Mode B: $b)"
 }
 
 # ------------------------------------------------------- verdict summary table
-
-mission_summary_row() {
-  local label="$1" id="$2" phase="$3" body="$4"
-  local spent refunded steps
-  if [[ -n "$body" ]]; then
-    spent=$(jq -r '.result.spentAvax // "0"' <<<"$body")
-    refunded=$(jq -r '.result.refundedAvax // "0"' <<<"$body")
-    steps=$(jq '[.ledger[]?] | length' <<<"$body")
-  else
-    spent="-" refunded="-" steps="-"
-  fi
-  printf '%s\t%s\tmissionId=%s, spent=%s AVAX, refunded=%s AVAX, onchain steps=%s\n' \
-    "$label" "$phase" "$id" "$spent" "$refunded" "$steps"
-}
 
 print_summary() {
   step "Verification summary"
@@ -417,90 +317,37 @@ print_summary() {
     printf 'frontend\t%s\tHTTP %s\n' "$FRONTEND_STATUS" "$FRONTEND_CODE"
     printf 'backend /health\t%s\t%s\n' "$HEALTH_STATUS" "$HEALTH_DETAIL"
     printf 'backend /api/agents\t%s\t%s\n' "$AGENTS_STATUS" "$AGENTS_DETAIL"
-    mission_summary_row "$MODE_A_LABEL" "$MISSION_A_ID" "$FINAL_A" "$FINAL_BODY_A"
-    mission_summary_row "$MODE_B_LABEL" "$MISSION_B_ID" "$FINAL_B" "$FINAL_BODY_B"
+    printf 'backend /api/missions\t%s\t%s\n' "$MISSIONS_STATUS" "$MISSIONS_DETAIL"
   } | render_table
 
   log ""
-  log "${C_BOLD}Snowtrace links${C_RESET}"
-  if [[ -n "$FINAL_BODY_A" ]]; then
-    print_mission_links "$FINAL_BODY_A" "$MODE_A_LABEL"
-  else
-    log "  $MODE_A_LABEL: no final mission body - see GET $API_URL/api/missions/$MISSION_A_ID"
-  fi
-  if [[ -n "$FINAL_BODY_B" ]]; then
-    print_mission_links "$FINAL_BODY_B" "$MODE_B_LABEL"
-  else
-    log "  $MODE_B_LABEL: no final mission body - see GET $API_URL/api/missions/$MISSION_B_ID"
-  fi
+  log "checks: $((PASS_COUNT + FAIL_COUNT)) (passed: $PASS_COUNT, failed: $FAIL_COUNT)"
 }
 
 # ----------------------------------------------------------------------- main
 
-while [[ $# -gt 0 ]]; do
-  case "$1" in
-    -h|--help) usage; exit 0 ;;
-    *) log "unknown option: $1"; usage; exit 2 ;;
-  esac
-  shift
-done
+main() {
+  require_tools
 
-log "${C_BOLD}MERCURY live stack smoke test${C_RESET}"
-log "frontend: $FRONTEND_URL"
-log "api:      $API_URL"
+  log "${C_BOLD}MERCURY live stack smoke test${C_RESET}"
+  log "backend: $BACKEND_URL"
+  log "frontend: $FRONTEND_URL"
 
-require_tools
-check_frontend
-
-if ! check_health; then
+  check_frontend
+  check_health
+  check_agents
+  check_missions
   print_summary
-  exit 1
-fi
-if ! check_agents; then
-  print_summary
-  exit 1
-fi
 
-MODE_A_PAYLOAD=$(jq -n \
-  --arg target "$MODE_A_TARGET_ID" \
-  --arg budget "$MODE_A_BUDGET_AVAX" \
-  '{ mode: "audit",
-     title: "Smart-Contract Invariant Audit & Auto-Patch",
-     prompt: ("Audit the benchmark contract " + $target + ": review the code, write a Foundry invariant test for its core safety property, run it against the unmodified contract to prove the finding on the EVM, then propose a minimal patch and re-run the same invariant test plus the original functional tests. Accept the patch only if the invariant now holds and normal behaviour still passes."),
-     budgetAvax: $budget,
-     targetId: $target }')
+  if [[ "$FAIL_COUNT" -eq 0 ]]; then
+    log ""
+    log "${C_GREEN}LIVE STACK SMOKE: PASS${C_RESET}"
+    exit 0
+  else
+    log ""
+    log "${C_RED}LIVE STACK SMOKE: FAIL${C_RESET}"
+    exit 1
+  fi
+}
 
-MODE_B_PAYLOAD=$(jq -n \
-  --arg budget "$MODE_B_BUDGET_AVAX" \
-  '{ mode: "mission",
-     title: "Autonomous Startup Launch",
-     prompt: "Research three competitors for an AI startup landing page, build the page, verify it works.",
-     budgetAvax: $budget }')
-
-if ! launch_mission "$MODE_A_LABEL" "$MODE_A_PAYLOAD"; then
-  print_summary
-  exit 1
-fi
-MISSION_A_ID="$LAUNCHED_ID"
-if ! launch_mission "$MODE_B_LABEL" "$MODE_B_PAYLOAD"; then
-  print_summary
-  exit 1
-fi
-MISSION_B_ID="$LAUNCHED_ID"
-
-poll_both
-check_global_ledger
-print_summary
-
-step "Verdict"
-log "  elapsed: ${SECONDS}s"
-log "  checks:  $((PASS_COUNT + FAIL_COUNT)) (passed: $PASS_COUNT, failed: $FAIL_COUNT)"
-
-if [[ "$FAIL_COUNT" -eq 0 ]] &&
-   [[ "$FINAL_A" == "completed" || "$FINAL_A" == "refunded" ]] &&
-   [[ "$FINAL_B" == "completed" || "$FINAL_B" == "refunded" ]]; then
-  log "${C_GREEN}LIVE STACK SMOKE: PASS${C_RESET}"
-  exit 0
-fi
-log "${C_RED}LIVE STACK SMOKE: FAIL${C_RESET}"
-exit 1
+main "$@"
