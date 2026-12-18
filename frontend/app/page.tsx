@@ -31,9 +31,11 @@ async function api(path: string, options?: RequestInit) {
   return data;
 }
 const contracts = ['VulnVault', 'AccessControlVault', 'TreasuryVault'];
+const fujiRegistry = '0xA1dB47907A7266a35dDae48f6d9d3095e75A18b6';
+const fujiEscrow = '0xa40Eba23edafa19122d79A25C8b655D82d3AFA33';
 const fujiContracts = [
-  { name: 'MercuryRegistry', address: '0xA1dB47907A7266a35dDae48f6d9d3095e75A18b6' },
-  { name: 'MercuryEscrow', address: '0xa40Eba23edafa19122d79A25C8b655D82d3AFA33' },
+  { name: 'MercuryRegistry', address: fujiRegistry },
+  { name: 'MercuryEscrow', address: fujiEscrow },
   { name: 'AccessControlVault', address: '0x67D216A7Df3B4f05dD637ca0A484d5AE9B900e37' },
   { name: 'AccountingPool', address: '0x6555962A703471eDc170a7b4537F4BCb2907c775' },
 ];
@@ -211,7 +213,90 @@ function verdict(m: Run) {
       : 'Pending';
 }
 const tone = (s: string) => (s === 'Verified' ? 'good' : s === 'Failed' ? 'bad' : 'wait');
-function Workbench({ m, events, live }: { m?: Run; events: MercuryEvent[]; live: boolean }) {
+const avax = (v?: string | null) => (v == null ? '—' : v + ' AVAX');
+function Proof({ m, registry, escrow }: { m?: Run; registry: string; escrow: string }) {
+  const forge = (m?.tasks.flatMap((t) => t.verifications) || []).filter((v) => v.kind === 'forge');
+  const failed = forge.some((v) => !v.passed);
+  const status = !m
+    ? 'Awaiting'
+    : failed
+      ? 'Failed'
+      : forge.length
+        ? 'Verified'
+        : m.phase === 'completed'
+          ? 'Not run'
+          : 'Pending';
+  const spent = Number(m?.result?.spentAvax ?? 0);
+  const refunded = Number(m?.result?.refundedAvax ?? 0);
+  const total = spent + refunded;
+  const hash = forge.at(-1)?.verificationHash;
+  const share = (v: number) => (total ? `${(v / total) * 100}%` : 0);
+  return (
+    <div className="proof">
+      <header>
+        <ShieldCheck />
+        Foundry verification proof
+        <small className={tone(status)}>{status}</small>
+      </header>
+      <div className="proof-grid">
+        <div>
+          <span>Forge runs</span>
+          <code>
+            {forge.length ? `${forge.filter((v) => v.passed).length}/${forge.length} passed` : '—'}
+          </code>
+        </div>
+        <div>
+          <span>Spent</span>
+          <code>{avax(m?.result?.spentAvax)}</code>
+        </div>
+        <div>
+          <span>Refunded</span>
+          <code>{avax(m?.result?.refundedAvax)}</code>
+        </div>
+      </div>
+      <div
+        className="proof-bar"
+        role="img"
+        aria-label={`Escrow breakdown: ${spent} AVAX spent, ${refunded} AVAX refunded`}
+      >
+        <span className="spent" style={{ width: share(spent) }} />
+        <span className="refunded" style={{ width: share(refunded) }} />
+      </div>
+      {hash && (
+        <p className="proof-hash">
+          Verification hash <code>{short(hash)}</code>
+        </p>
+      )}
+      <div className="proof-links">
+        <a href={'https://testnet.snowtrace.io/address/' + escrow} target="_blank" rel="noreferrer">
+          Escrow <code>{short(escrow)}</code>
+          <ArrowUpRight />
+        </a>
+        <a
+          href={'https://testnet.snowtrace.io/address/' + registry}
+          target="_blank"
+          rel="noreferrer"
+        >
+          Registry <code>{short(registry)}</code>
+          <ArrowUpRight />
+        </a>
+      </div>
+    </div>
+  );
+}
+function Workbench({
+  m,
+  events,
+  live,
+  registry,
+  escrow,
+}: {
+  m?: Run;
+  events: MercuryEvent[];
+  live: boolean;
+  registry: string;
+  escrow: string;
+}) {
   const [tab, select] = useState(0);
   const audit = m?.mode !== 'mission';
   const times = [
@@ -275,6 +360,7 @@ function Workbench({ m, events, live }: { m?: Run; events: MercuryEvent[]; live:
           {linked(m.error || m.title)}
         </p>
       )}
+      <Proof m={m} registry={registry} escrow={escrow} />
       <nav>
         {[
           audit ? 'Solidity diff' : 'Deliverables',
@@ -415,7 +501,15 @@ export default function Page() {
       chainId: number;
       blockNumber: number | null;
       forgeReady: boolean;
-    }>({ chainId: 43113, blockNumber: null, forgeReady: false });
+      registryAddress: string;
+      escrowAddress: string;
+    }>({
+      chainId: 43113,
+      blockNumber: null,
+      forgeReady: false,
+      registryAddress: fujiRegistry,
+      escrowAddress: fujiEscrow,
+    });
   useEffect(() => {
     let closed = false,
       ws: WebSocket,
@@ -439,6 +533,11 @@ export default function Page() {
         api('status').then((d) => {
           if (closed) return;
           statusLoaded = Boolean(d.registryAddress && d.escrowAddress);
+          syncNetwork((old) => ({
+            ...old,
+            registryAddress: d.registryAddress || old.registryAddress,
+            escrowAddress: d.escrowAddress || old.escrowAddress,
+          }));
         }).catch(() => {});
       }
       const start = performance.now();
@@ -450,11 +549,12 @@ export default function Page() {
         .then((d) => {
           if (closed) return;
           ping(d.ok ? 'Online · ' + Math.round(performance.now() - start) + ' ms' : 'Degraded');
-          syncNetwork({
+          syncNetwork((old) => ({
+            ...old,
             chainId: Number(d.chainId ?? d.chain_id ?? 43113),
             blockNumber: typeof d.blockNumber === 'number' ? d.blockNumber : null,
             forgeReady: Boolean(d.forgeAvailable ?? d.forge_available),
-          });
+          }));
         })
         .catch(() => {
           if (closed) return;
@@ -548,7 +648,13 @@ export default function Page() {
         </div>
         <div className="grid">
           <Launcher open={open} />
-          <Workbench m={m} events={events} live={live} />
+          <Workbench
+            m={m}
+            events={events}
+            live={live}
+            registry={network.registryAddress}
+            escrow={network.escrowAddress}
+          />
         </div>
         <h2>
           <Users />
