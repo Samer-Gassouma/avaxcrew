@@ -70,3 +70,18 @@ jobs:
           cache-from: type=gha,scope=backend
           cache-to: type=gha,mode=max,scope=backend
 
+  deploy-notify:
+    name: Notify deploy webhook
+    needs: [contracts, backend, frontend]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Notify deployment webhook
+        env:
+          MERCURY_DEPLOY_WEBHOOK_URL: ${{ secrets.MERCURY_DEPLOY_WEBHOOK_URL }}
+        if: env.MERCURY_DEPLOY_WEBHOOK_URL != ''
+        run: |
+          curl -fsS -X POST "$MERCURY_DEPLOY_WEBHOOK_URL" \
+            -H "Content-Type: application/json" \
+            --data "{\"commit\": \"$GITHUB_SHA\", \"ref\": \"$GITHUB_REF\", \"repository\": \"$GITHUB_REPOSITORY\"}"
+
