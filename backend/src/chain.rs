@@ -109,6 +109,7 @@ pub struct ChainProposal {
     pub agent: Address,
     pub price_wei: U256,
     pub proposal_hash: [u8; 32],
+    pub submitted_at: u64,
 }
 
 #[derive(Debug, thiserror::Error)]

@@ -3037,14 +3037,20 @@ pub struct MercuryConfig {
     pub simulate_only: bool,
 }
 
+/// `CHAIN_ID` from the environment, falling back to the Fuji C-Chain testnet
+/// default (43113) when unset, empty, or unparsable.
+fn chain_id_or_fuji(value: Option<String>) -> u64 {
+    value
+        .and_then(|v| v.parse::<u64>().ok())
+        .unwrap_or(crate::config::FUJI_CHAIN_ID)
+}
+
 impl MercuryConfig {
     pub fn from_env() -> Self {
         fn env(key: &str) -> Option<String> {
             std::env::var(key).ok().filter(|v| !v.is_empty())
         }
-        let chain_id: u64 = env("CHAIN_ID")
-            .and_then(|v| v.parse().ok())
-            .unwrap_or(43113);
+        let chain_id: u64 = chain_id_or_fuji(env("CHAIN_ID"));
         // Demo wallet addresses as last-resort defaults for local runs.
         const DEMO_BUYER: &str = "0x7C831537881C6c6C2a3996B21baD591FF6C07Bd8";
         const DEMO_VERIFIER: &str = "0x375D6b9161C1Cd82129d2AE989a162E4B7084809";
@@ -3066,8 +3072,7 @@ impl MercuryConfig {
         let escrow = env("MERCURY_ESCROW_ADDRESS").unwrap_or_default();
         let simulate_only = registry.is_empty() || escrow.is_empty() || buyer_key.is_none();
         Self {
-            rpc_url: env("FUJI_RPC_URL")
-                .unwrap_or_else(|| "https://api.avax-test.network/ext/bc/C/rpc".to_string()),
+            rpc_url: env("FUJI_RPC_URL").unwrap_or_else(|| crate::config::FUJI_RPC_URL.to_string()),
             chain_id,
             registry_address: registry,
             escrow_address: escrow,
@@ -4799,8 +4804,8 @@ mod tests {
 
     fn test_config() -> MercuryConfig {
         MercuryConfig {
-            rpc_url: "https://api.avax-test.network/ext/bc/C/rpc".into(),
-            chain_id: 43113,
+            rpc_url: crate::config::FUJI_RPC_URL.into(),
+            chain_id: crate::config::FUJI_CHAIN_ID,
             registry_address: String::new(),
             escrow_address: String::new(),
             buyer_key: None,
@@ -4887,6 +4892,62 @@ mod tests {
             "a9059cbb"
         );
         assert_eq!(hex_encode(&selector("balanceOf(address)")), "70a08231");
+    }
+
+    /// Every signature the engine encodes must resolve to the selector of the
+    /// deployed Fuji (43113) contracts: MercuryRegistry
+    /// `0xA1dB47907A7266a35dDae48f6d9d3095e75A18b6` and MercuryEscrow
+    /// `0xa40Eba23edafa19122d79A25C8b655D82d3AFA33`. The expected selectors
+    /// below are keccak256 hashes of the deployed ABIs (the deployed runtime
+    /// code matches `contracts/out/*.json`; the escrow differs only in the
+    /// inlined immutable registry address).
+    #[test]
+    fn fuji_contract_selectors_match_deployed_abi() {
+        const DEPLOYED: &[(&str, &str)] = &[
+            // MercuryRegistry
+            ("agentCount()", "b7dc1284"),
+            ("getAgent(address)", "fb3551ff"),
+            ("getAgentAddresses()", "770ed817"),
+            // MercuryEscrow
+            ("acceptProposal(uint256,uint256)", "e1e1d5ca"),
+            ("createMission(string,bytes32,uint256)", "5651a2aa"),
+            (
+                "createTask(uint256,address,bytes32,uint256,uint8)",
+                "366ffd43",
+            ),
+            ("getMission(uint256)", "eb2b94b5"),
+            ("getTask(uint256)", "1d65e77e"),
+            ("missionCount()", "ff9c08fa"),
+            ("proposalCount()", "da35c664"),
+            ("refundUnusedBudget(uint256)", "9b051a9e"),
+            ("submitDeliverable(uint256,bytes32,bytes32)", "74e7678b"),
+            ("submitProposal(uint256,uint256,bytes32)", "8993c0cb"),
+            ("taskCount()", "b6cb58a5"),
+            ("verifyAndSettle(uint256,bool,bytes32,string)", "40ec31e6"),
+        ];
+        for (signature, expected) in DEPLOYED {
+            assert_eq!(
+                hex_encode(&selector(signature)),
+                *expected,
+                "selector mismatch for {signature}"
+            );
+        }
+    }
+
+    #[test]
+    fn fuji_chain_id_default_is_43113() {
+        assert_eq!(crate::config::FUJI_CHAIN_ID, 43113);
+        assert_eq!(format!("{:#x}", crate::config::FUJI_CHAIN_ID), "0xa869");
+        assert_eq!(
+            crate::config::FUJI_RPC_URL,
+            "https://api.avax-test.network/ext/bc/C/rpc"
+        );
+        // CHAIN_ID falls back to Fuji when unset, empty, or unparsable.
+        assert_eq!(chain_id_or_fuji(None), 43113);
+        assert_eq!(chain_id_or_fuji(Some(String::new())), 43113);
+        assert_eq!(chain_id_or_fuji(Some("not-a-number".to_string())), 43113);
+        // An explicit override wins.
+        assert_eq!(chain_id_or_fuji(Some("43114".to_string())), 43114);
     }
 
     /// Decode helpers operate on call results (no selector); strip the
