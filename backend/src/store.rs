@@ -51,9 +51,9 @@ impl Store {
     }
 
     pub fn get(&self, id: &str) -> Option<Mission> {
-        let idx = self.by_id.read().unwrap();
+        let i = *self.by_id.read().unwrap().get(id)?;
         let list = self.missions.read().unwrap();
-        idx.get(id).and_then(|&i| list.get(i).cloned())
+        list.get(i).cloned()
     }
 
     /// Missions, newest first.
