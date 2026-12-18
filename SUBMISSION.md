@@ -5,6 +5,7 @@
 > - https://hub.team1.network/events/grok-build-hackathon-vienna-3o0w
 >
 > Repo: https://github.com/Samer-Gassouma/avaxcrew
+> Live Demo: https://mercury-avax-samers-projects-e0e34ea8.vercel.app
 
 ---
 
