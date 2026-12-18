@@ -2,6 +2,29 @@
 
 This checklist verifies complete Mode A and Mode B mission flows through the API and on-chain.
 
+## Live Deployment (Verified)
+
+- Frontend: https://mercury-avax-samers-projects-e0e34ea8.vercel.app
+- Backend (Render): https://mercury-backend-hi2t.onrender.com
+- Network: Avalanche Fuji (chain 43113)
+
+### Verified Test Counts
+
+- 46 Foundry contract tests: 46/46 passed (36 protocol + 10 TreasuryVault)
+- 75 Rust backend/verifier tests: 75/75 passed
+- Total: 121 tests (46 Foundry + 75 Rust)
+
+### Live Fuji Contract Addresses
+
+| Contract | Address | Snowtrace |
+|----------|---------|-----------|
+| `MercuryRegistry` | `0xA1dB47907A7266a35dDae48f6d9d3095e75A18b6` | [View](https://testnet.snowtrace.io/address/0xA1dB47907A7266a35dDae48f6d9d3095e75A18b6) |
+| `MercuryEscrow` | `0xa40Eba23edafa19122d79A25C8b655D82d3AFA33` | [View](https://testnet.snowtrace.io/address/0xa40Eba23edafa19122d79A25C8b655D82d3AFA33) |
+| `AccessControlVault` (demo) | `0x67D216A7Df3B4f05dD637ca0A484d5AE9B900e37` | [View](https://testnet.snowtrace.io/address/0x67D216A7Df3B4f05dD637ca0A484d5AE9B900e37) |
+| `AccountingPool` (demo) | `0x6555962A703471eDc170a7b4537F4BCb2907c775` | [View](https://testnet.snowtrace.io/address/0x6555962A703471eDc170a7b4537F4BCb2907c775) |
+
+The backend at the Render URL reports the same registry and escrow addresses via `GET /api/status`.
+
 ## Pre-conditions
 - [ ] Contracts deployed to Fuji (registry, escrow, demo targets)
 - [ ] Contract addresses configured in `backend/.env`

@@ -1,10 +1,10 @@
 # MERCURY QA Report
 
-**Date**: {{DATE}}
-**Tester**: {{TESTER}}
+**Date**: 2026-12-18
+**Tester**: Samer Gassouma
 **Git Commit**: {{COMMIT}}
-**Branch**: {{BRANCH}}
-**Environment**: {{ENVIRONMENT}} (local / CI / staging)
+**Branch**: feat/w4-live-e2e-tests
+**Environment**: live (Avalanche Fuji testnet, Render backend, Vercel frontend)
 
 ---
 
@@ -12,14 +12,39 @@
 
 | Metric | Value |
 |--------|-------|
-| Test Suites Run | {{SUITES_RUN}} |
-| Test Suites Passed | {{SUITES_PASSED}} |
-| Test Suites Failed | {{SUITES_FAILED}} |
-| Total Test Cases | {{TOTAL_CASES}} |
-| Passed Cases | {{PASSED_CASES}} |
-| Failed Cases | {{FAILED_CASES}} |
-| Skipped Cases | {{SKIPPED_CASES}} |
-| **Overall Result** | **{{OVERALL_RESULT}}** |
+| Test Suites Run | 2 |
+| Test Suites Passed | 2 |
+| Test Suites Failed | 0 |
+| Total Test Cases | 121 |
+| Passed Cases | 121 |
+| Failed Cases | 0 |
+| Skipped Cases | 0 |
+| **Overall Result** | **PASS** |
+
+---
+
+## Live Deployment
+
+- Frontend: https://mercury-avax-samers-projects-e0e34ea8.vercel.app
+- Backend (Render): https://mercury-backend-hi2t.onrender.com
+- Network: Avalanche Fuji (chain 43113)
+
+### Verified Test Counts
+
+- 46 Foundry contract tests: 46/46 passed (36 protocol + 10 TreasuryVault)
+- 75 Rust backend/verifier tests: 75/75 passed
+- Total: 121 tests (46 Foundry + 75 Rust)
+
+### Live Fuji Contract Addresses
+
+| Contract | Address | Snowtrace |
+|----------|---------|-----------|
+| `MercuryRegistry` | `0xA1dB47907A7266a35dDae48f6d9d3095e75A18b6` | [View](https://testnet.snowtrace.io/address/0xA1dB47907A7266a35dDae48f6d9d3095e75A18b6) |
+| `MercuryEscrow` | `0xa40Eba23edafa19122d79A25C8b655D82d3AFA33` | [View](https://testnet.snowtrace.io/address/0xa40Eba23edafa19122d79A25C8b655D82d3AFA33) |
+| `AccessControlVault` (demo) | `0x67D216A7Df3B4f05dD637ca0A484d5AE9B900e37` | [View](https://testnet.snowtrace.io/address/0x67D216A7Df3B4f05dD637ca0A484d5AE9B900e37) |
+| `AccountingPool` (demo) | `0x6555962A703471eDc170a7b4537F4BCb2907c775` | [View](https://testnet.snowtrace.io/address/0x6555962A703471eDc170a7b4537F4BCb2907c775) |
+
+The backend at the Render URL reports the same registry and escrow addresses via `GET /api/status`.
 
 ---
 
@@ -28,7 +53,7 @@
 ### 1. Contracts: Baseline Tests (`contracts/`)
 | Test | Result | Duration | Notes |
 |------|--------|----------|-------|
-| Forge test suite (36 tests) | {{CONTRACTS_BASELINE}} | {{CONTRACTS_BASELINE_TIME}} | Baseline from ORCH_LOG.md |
+| Forge test suite (46 tests) | PASS | 46/46 passed | 36 protocol + 10 TreasuryVault (see contracts/GAS_REPORT.md) |
 
 ### 2. Contracts: Fuzz & Invariant Tests (`tests/contracts/`)
 | Test | Result | Duration | Notes |
@@ -93,6 +118,11 @@
 | Snowtrace Links (Agents) | {{FE_SNOWTRACE_AGENTS}} | Address links valid |
 | Snowtrace Links (Ledger) | {{FE_SNOWTRACE_LEDGER}} | Tx links valid |
 
+### 6. Rust Backend/Verifier Tests (`backend/`)
+| Test | Result | Duration | Notes |
+|------|--------|----------|-------|
+| Rust test suite (75 tests) | PASS | 75/75 passed | Backend/verifier unit + integration tests |
+
 ---
 
 ## End-to-End Verification (Manual Checklist)
@@ -130,9 +160,9 @@
 
 | Check | Result | Details |
 |-------|--------|---------|
-| MercuryRegistry deployed | {{ONCHAIN_REGISTRY}} | Address: {{REGISTRY_ADDR}} |
-| MercuryEscrow deployed | {{ONCHAIN_ESCROW}} | Address: {{ESCROW_ADDR}} |
-| Demo targets deployed | {{ONCHAIN_TARGETS}} | Vault: {{VAULT_ADDR}}, Pool: {{POOL_ADDR}} |
+| MercuryRegistry deployed | PASS | Address: `0xA1dB47907A7266a35dDae48f6d9d3095e75A18b6` |
+| MercuryEscrow deployed | PASS | Address: `0xa40Eba23edafa19122d79A25C8b655D82d3AFA33` |
+| Demo targets deployed | PASS | Vault: `0x67D216A7Df3B4f05dD637ca0A484d5AE9B900e37`, Pool: `0x6555962A703471eDc170a7b4537F4BCb2907c775` |
 | Agents registered | {{ONCHAIN_AGENTS}} | 4 agents active |
 | Mission created on-chain | {{ONCHAIN_MISSION}} | Mission ID: {{MISSION_ID}} |
 | Tasks created on-chain | {{ONCHAIN_TASKS}} | Task IDs: {{TASK_IDS}} |
