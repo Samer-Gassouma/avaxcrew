@@ -116,7 +116,10 @@ mod tests {
         assert_eq!(format_avax(U256::from(0u64)), "0");
         assert_eq!(format_avax(U256::from(WEI_PER_AVAX)), "1");
         assert_eq!(format_avax(U256::from(WEI_PER_AVAX / 10)), "0.1");
-        assert_eq!(format_avax(U256::from(2 * WEI_PER_AVAX + WEI_PER_AVAX / 2)), "2.5");
+        assert_eq!(
+            format_avax(U256::from(2 * WEI_PER_AVAX + WEI_PER_AVAX / 2)),
+            "2.5"
+        );
         assert_eq!(format_avax(U256::from(1u64)), "0.000000000000000001");
         assert_eq!(
             format_avax(U256::from(1_500_000_000_000_000_000u128)),
@@ -128,7 +131,10 @@ mod tests {
     fn avax_parsing() {
         assert_eq!(parse_avax("0.1").unwrap(), U256::from(WEI_PER_AVAX / 10));
         assert_eq!(parse_avax("1").unwrap(), U256::from(WEI_PER_AVAX));
-        assert_eq!(parse_avax("2.5").unwrap(), U256::from(2 * WEI_PER_AVAX + WEI_PER_AVAX / 2));
+        assert_eq!(
+            parse_avax("2.5").unwrap(),
+            U256::from(2 * WEI_PER_AVAX + WEI_PER_AVAX / 2)
+        );
         assert_eq!(
             parse_avax("0.000000000000000001").unwrap(),
             U256::from(1u64)

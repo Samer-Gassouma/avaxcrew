@@ -1703,7 +1703,12 @@ contract FunctionalTest {
 
     #[test]
     fn mode_b_report_validation() {
-        let report = MissionVerification::new(10, 1, DeliverableKind::Report, "# Report\n\nLorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut labore et dolore magna aliqua. Ut enim ad minim veniam, quis nostrud exercitation ullamco laboris nisi ut aliquip ex ea commodo consequat. Duis aute irure dolor in reprehenderit in voluptate velit esse cillum dolore eu fugiat nulla pariatur. Excepteur sint occaecat cupidatat non proident, sunt in culpa qui officia deserunt mollit anim id est laborum.");
+        let report = MissionVerification::new(
+            10,
+            1,
+            DeliverableKind::Report,
+            "# Report\n\nLorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut labore et dolore magna aliqua. Ut enim ad minim veniam, quis nostrud exercitation ullamco laboris nisi ut aliquip ex ea commodo consequat. Duis aute irure dolor in reprehenderit in voluptate velit esse cillum dolore eu fugiat nulla pariatur. Excepteur sint occaecat cupidatat non proident, sunt in culpa qui officia deserunt mollit anim id est laborum.",
+        );
         assert!(verify_mission(&report).unwrap().passed);
 
         let short = MissionVerification::new(10, 1, DeliverableKind::Report, "# Tiny");
@@ -1759,10 +1764,7 @@ contract FunctionalTest {
 
     #[test]
     fn locate_forge_detects_system_and_path_installs() {
-        let dir = std::env::temp_dir().join(format!(
-            "mercury-locate-forge-{}",
-            std::process::id()
-        ));
+        let dir = std::env::temp_dir().join(format!("mercury-locate-forge-{}", std::process::id()));
         let home = dir.join("home");
         let path_bin = dir.join("path-bin");
         let system_bin = dir.join("usr-local-bin");
@@ -1772,21 +1774,20 @@ contract FunctionalTest {
         let path_forge = path_bin.join("forge");
         std::fs::write(&path_forge, b"#!/bin/sh\n").unwrap();
 
-        let via_path = locate_forge_in(
-            None,
-            None,
-            Some(&home),
-            Some(path_bin.as_os_str()),
-            &[],
-        )
-        .unwrap();
+        let via_path =
+            locate_forge_in(None, None, Some(&home), Some(path_bin.as_os_str()), &[]).unwrap();
         assert_eq!(via_path, path_forge);
 
         let system_forge = system_bin.join("forge");
         std::fs::write(&system_forge, b"#!/bin/sh\n").unwrap();
-        let via_system =
-            locate_forge_in(None, None, Some(&home), Some(home.as_os_str()), &[&system_forge])
-                .unwrap();
+        let via_system = locate_forge_in(
+            None,
+            None,
+            Some(&home),
+            Some(home.as_os_str()),
+            &[&system_forge],
+        )
+        .unwrap();
         assert_eq!(via_system, system_forge);
         assert!(SYSTEM_FORGE_PATHS.contains(&"/usr/local/bin/forge"));
 
@@ -1804,14 +1805,8 @@ contract FunctionalTest {
         let path_forge = path_bin.join("forge");
         std::fs::write(&path_forge, b"#!/bin/sh\n").unwrap();
         let missing = dir.join("missing-forge");
-        let err = locate_forge_in(
-            Some(&missing),
-            None,
-            None,
-            Some(path_bin.as_os_str()),
-            &[],
-        )
-        .unwrap_err();
+        let err = locate_forge_in(Some(&missing), None, None, Some(path_bin.as_os_str()), &[])
+            .unwrap_err();
         assert!(matches!(err, VerifierError::ForgeNotFound { .. }));
         std::fs::remove_dir_all(&dir).unwrap();
     }
@@ -1840,10 +1835,12 @@ contract FunctionalTest {
             "finding should be proven: {:#?}",
             report.checks
         );
-        assert!(report
-            .checks
-            .iter()
-            .any(|c| c.name == "invariant_fails_on_original" && c.passed));
+        assert!(
+            report
+                .checks
+                .iter()
+                .any(|c| c.name == "invariant_fails_on_original" && c.passed)
+        );
 
         // 2. Remediation: same invariant plus functional tests on the patch.
         let remediation = AuditVerification::new(
@@ -1862,14 +1859,18 @@ contract FunctionalTest {
             "remediation should pass: {:#?}",
             report.checks
         );
-        assert!(report
-            .checks
-            .iter()
-            .any(|c| c.name == "invariant_holds_on_patched" && c.passed));
-        assert!(report
-            .checks
-            .iter()
-            .any(|c| c.name == "functional_tests_pass_on_patched" && c.passed));
+        assert!(
+            report
+                .checks
+                .iter()
+                .any(|c| c.name == "invariant_holds_on_patched" && c.passed)
+        );
+        assert!(
+            report
+                .checks
+                .iter()
+                .any(|c| c.name == "functional_tests_pass_on_patched" && c.passed)
+        );
 
         // 3. Determinism: identical inputs, identical report hash.
         let again = verify_audit(&remediation).unwrap();
@@ -1894,10 +1895,12 @@ contract FunctionalTest {
         .with_patch(VAULT_ORIGINAL); // "patched" == original: invariant still fails.
         let report = verify_audit(&bad).unwrap();
         assert!(!report.passed);
-        assert!(report
-            .checks
-            .iter()
-            .any(|c| c.name == "invariant_holds_on_patched" && !c.passed));
+        assert!(
+            report
+                .checks
+                .iter()
+                .any(|c| c.name == "invariant_holds_on_patched" && !c.passed)
+        );
     }
 }
 

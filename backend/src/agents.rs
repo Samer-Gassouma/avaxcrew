@@ -289,7 +289,9 @@ impl LlmClient {
             .unwrap_or_default();
         LlmClient {
             base_url: base_url.into(),
-            api_key: api_key.map(|k| k.trim().to_string()).filter(|k| !k.is_empty()),
+            api_key: api_key
+                .map(|k| k.trim().to_string())
+                .filter(|k| !k.is_empty()),
             model: model.into(),
             http,
         }
@@ -433,7 +435,9 @@ pub struct Decomposition {
 fn split_budget(total: U256, bps: &[u32]) -> Result<Vec<U256>, String> {
     let basis_sum: u32 = bps.iter().sum();
     if basis_sum != 10_000 {
-        return Err(format!("invalid split: basis points sum to {basis_sum}, expected 10000"));
+        return Err(format!(
+            "invalid split: basis points sum to {basis_sum}, expected 10000"
+        ));
     }
     let mut shares = Vec::with_capacity(bps.len());
     let mut allocated = U256::ZERO;
@@ -631,7 +635,10 @@ pub enum AuditTarget {
     /// Benchmark preset: "access-control-vault" or "accounting-pool".
     Preset { id: String },
     /// Pasted Solidity source.
-    Source { contract_name: String, source: String },
+    Source {
+        contract_name: String,
+        source: String,
+    },
 }
 
 /// What the developer/patcher must produce.
@@ -692,7 +699,12 @@ impl AuditReport {
             }
             md.push('\n');
             for f in &self.findings {
-                md.push_str(&format!("### {} — {} ({})\n\n", f.id, f.title, severity_str(f.severity)));
+                md.push_str(&format!(
+                    "### {} — {} ({})\n\n",
+                    f.id,
+                    f.title,
+                    severity_str(f.severity)
+                ));
                 md.push_str(&format!("{}\n\n", f.description));
                 md.push_str(&format!("**Invariant:** {}\n\n", f.invariant));
             }
@@ -831,7 +843,8 @@ impl AgentWork {
     /// Assembles a research deliverable (kind "report") plus the structured report.
     pub fn research(report: ResearchReport, provider: &str) -> AgentWork {
         let content = report.to_markdown();
-        let evidence = json!({ "competitors": report.competitors.clone(), "topic": report.topic.clone() });
+        let evidence =
+            json!({ "competitors": report.competitors.clone(), "topic": report.topic.clone() });
         AgentWork {
             deliverable: Deliverable {
                 task_id: 0,
@@ -861,7 +874,8 @@ impl AgentWork {
         provider: &str,
     ) -> AgentWork {
         let content = patch_diff.clone();
-        let evidence = json!({ "patchedSource": patched_source.clone(), "contractName": contract_name });
+        let evidence =
+            json!({ "patchedSource": patched_source.clone(), "contractName": contract_name });
         AgentWork {
             deliverable: Deliverable {
                 task_id: 0,
@@ -1110,9 +1124,9 @@ impl AuditorResearcherAgent {
                 findings.len()
             )
         });
-        let invariant_test = reply.invariant_test.unwrap_or_else(|| {
-            invariant_test_scaffold(contract_name, source, &findings)
-        });
+        let invariant_test = reply
+            .invariant_test
+            .unwrap_or_else(|| invariant_test_scaffold(contract_name, source, &findings));
         Ok(Some(AuditReport {
             contract_name: contract_name.to_string(),
             summary,
@@ -1122,7 +1136,11 @@ impl AuditorResearcherAgent {
     }
 
     /// LLM-driven market research; `Ok(None)`/`Err` both mean "use the fallback".
-    async fn llm_research(&self, topic: &str, spec: &str) -> Result<Option<ResearchReport>, LlmError> {
+    async fn llm_research(
+        &self,
+        topic: &str,
+        spec: &str,
+    ) -> Result<Option<ResearchReport>, LlmError> {
         if !self.client.is_configured() {
             return Ok(None);
         }
@@ -1224,7 +1242,8 @@ fn access_control_vault_audit() -> AuditReport {
         description: "`setTreasury` and `sweep` have no caller check: any account can \
                       redirect the treasury to itself and drain the full vault balance. \
                       `pause()` performs the `msg.sender != owner` check but the two \
-                      state-changing entry points omit it.".to_string(),
+                      state-changing entry points omit it."
+            .to_string(),
         invariant: "Only the owner can change the treasury or move funds".to_string(),
         proven: false,
         remediated: false,
@@ -1234,7 +1253,8 @@ fn access_control_vault_audit() -> AuditReport {
         contract_name: "AccessControlVault".to_string(),
         summary: "The vault exposes two unrestricted entry points that let any caller \
                   take over the treasury and sweep all funds. The invariant test below \
-                  proves the break by simulating non-owner calls.".to_string(),
+                  proves the break by simulating non-owner calls."
+            .to_string(),
         findings,
         invariant_test,
     }
@@ -1249,9 +1269,11 @@ fn accounting_pool_audit() -> AuditReport {
         description: "`withdraw(amount)` pays out `amount + 25% bonus` but debits only \
                       `amount` from the caller's recorded balance and from `totalAccounted`. \
                       Repeated withdrawals therefore pay out more than was deposited, \
-                      draining other depositors' funds and breaking pool solvency.".to_string(),
+                      draining other depositors' funds and breaking pool solvency."
+            .to_string(),
         invariant: "The sum of recorded balances never exceeds the pool balance, and every \
-                    payout is fully debited".to_string(),
+                    payout is fully debited"
+            .to_string(),
         proven: false,
         remediated: false,
     }];
@@ -1260,7 +1282,8 @@ fn accounting_pool_audit() -> AuditReport {
         contract_name: "AccountingPool".to_string(),
         summary: "The pool pays a 25% withdrawal bonus without debiting it, so the recorded \
                   balances drift above the real balance. The invariant test proves the \
-                  solvency break on the EVM.".to_string(),
+                  solvency break on the EVM."
+            .to_string(),
         findings,
         invariant_test,
     }
@@ -1570,9 +1593,7 @@ fn extract_state_vars(source: &str, functions: &[FunctionInfo]) -> Vec<String> {
             let tokens: Vec<&str> = clean.split_whitespace().collect();
             let candidate = if clean.contains('=') {
                 tokens.iter().rev().find(|tok| {
-                    **tok != "="
-                        && !tok.starts_with("0x")
-                        && !tok.chars().all(|c| c.is_numeric())
+                    **tok != "=" && !tok.starts_with("0x") && !tok.chars().all(|c| c.is_numeric())
                 })
             } else {
                 tokens.last()
@@ -1620,7 +1641,8 @@ fn scanner_audit(contract_name: &str, source: &str) -> AuditReport {
                 || f.body.contains(&format!("{v}+="))
                 || f.body.contains(&format!("{v}-="))
         });
-        let calls_out = f.body.contains(".call{") || f.body.contains(".transfer(") || f.body.contains(".send(");
+        let calls_out =
+            f.body.contains(".call{") || f.body.contains(".transfer(") || f.body.contains(".send(");
         let checks_result = f.body.contains("if (!ok)") || f.body.contains("require(success");
 
         if (writes_state || calls_out) && !guarded {
@@ -1636,7 +1658,11 @@ fn scanner_audit(contract_name: &str, source: &str) -> AuditReport {
                      check. Verify whether the function is intended to be permissionless; \
                      if it must be restricted{} add an owner check.",
                     f.name,
-                    if has_owner { "" } else { " (note: no `owner` variable is declared)," }
+                    if has_owner {
+                        ""
+                    } else {
+                        " (note: no `owner` variable is declared),"
+                    }
                 ),
                 invariant: if has_owner {
                     format!("Only the owner may call `{}`", f.name)
@@ -1697,8 +1723,7 @@ fn scanner_audit(contract_name: &str, source: &str) -> AuditReport {
                          reentrancy guard.",
                         f.name
                     ),
-                    invariant: "Accounting is always consistent before external calls"
-                        .to_string(),
+                    invariant: "Accounting is always consistent before external calls".to_string(),
                     proven: false,
                     remediated: false,
                 });
@@ -1750,7 +1775,11 @@ fn invariant_test_scaffold(contract_name: &str, source: &str, findings: &[Findin
         // of the signature (the signature ends with the opening brace).
         let sig = func.signature.trim_end_matches('{').trim_end();
         let has_params = match sig.rfind('(') {
-            Some(open) => !sig[open + 1..].trim().trim_end_matches(')').trim().is_empty(),
+            Some(open) => !sig[open + 1..]
+                .trim()
+                .trim_end_matches(')')
+                .trim()
+                .is_empty(),
             None => true,
         };
         if has_params {
@@ -1815,7 +1844,13 @@ fn backticked_name(text: &str) -> Option<String> {
 
 fn sanitize_ident(name: &str) -> String {
     name.chars()
-        .map(|c| if c.is_alphanumeric() || c == '_' { c } else { '_' })
+        .map(|c| {
+            if c.is_alphanumeric() || c == '_' {
+                c
+            } else {
+                '_'
+            }
+        })
         .collect()
 }
 
@@ -1867,8 +1902,7 @@ fn deterministic_research(topic: &str) -> ResearchReport {
         recommendations: vec![
             "Lead with a bold value proposition and one primary call to action.".to_string(),
             "Ship the page as static HTML/CSS with no external dependencies.".to_string(),
-            "A/B test the hero headline first; it drives most of the conversion lift."
-                .to_string(),
+            "A/B test the hero headline first; it drives most of the conversion lift.".to_string(),
             "Publish the competitor comparison as social proof on the page.".to_string(),
         ],
         sources: competitors
@@ -1916,8 +1950,15 @@ fn landing_page_competitors() -> Vec<Competitor> {
                 "Per-locale pricing and instant publish",
             ],
             "Free tier; paid site plans from about $5/site/month.",
-            &["Fastest path from idea to polished page", "Strong animation and interactions"],
-            &["Weak e-commerce support", "Platform lock-in", "Limited backend logic"],
+            &[
+                "Fastest path from idea to polished page",
+                "Strong animation and interactions",
+            ],
+            &[
+                "Weak e-commerce support",
+                "Platform lock-in",
+                "Limited backend logic",
+            ],
             "Ship a polished AI startup landing page in hours, not weeks.",
         ),
         competitor(
@@ -1931,7 +1972,10 @@ fn landing_page_competitors() -> Vec<Competitor> {
                 "Enterprise-grade hosting and SEO",
             ],
             "Free starter; site plans from about $14/month.",
-            &["Design fidelity and code export", "Strong SEO and performance tooling"],
+            &[
+                "Design fidelity and code export",
+                "Strong SEO and performance tooling",
+            ],
             &["Steep learning curve", "Expensive for simple pages"],
             "Production-grade control when the page must grow beyond a landing page.",
         ),
@@ -1946,7 +1990,10 @@ fn landing_page_competitors() -> Vec<Competitor> {
                 "Deep integrations with CRMs and analytics",
             ],
             "Plans from about $99/month.",
-            &["Conversion-first feature set", "Strong testing and analytics"],
+            &[
+                "Conversion-first feature set",
+                "Strong testing and analytics",
+            ],
             &["Less flexible visual design", "Higher entry price"],
             "Optimization and testing matter as much as the initial design.",
         ),
@@ -2016,7 +2063,11 @@ fn ai_competitors() -> Vec<Competitor> {
             "Wix Studio",
             "https://www.wix.com/studio",
             "AI-assisted agency-grade builder.",
-            &["AI design assistant", "Full business tooling", "Managed hosting"],
+            &[
+                "AI design assistant",
+                "Full business tooling",
+                "Managed hosting",
+            ],
             "From about $16/month.",
             &["All-in-one ecosystem", "Business integrations"],
             &["Heavier pages", "Template feel"],
@@ -2154,7 +2205,12 @@ impl DeveloperPatcherAgent {
                 }
                 let patched = deterministic_patch(contract_name, source, findings);
                 let diff = line_diff(source, &patched);
-                Ok(AgentWork::patch(contract_name, patched, diff, "deterministic"))
+                Ok(AgentWork::patch(
+                    contract_name,
+                    patched,
+                    diff,
+                    "deterministic",
+                ))
             }
             DeveloperTask::LandingPage {
                 topic,
@@ -2244,10 +2300,7 @@ impl DeveloperPatcherAgent {
             return Ok(None);
         }
         Ok(Some(LandingPage {
-            company: reply["company"]
-                .as_str()
-                .unwrap_or("Startup")
-                .to_string(),
+            company: reply["company"].as_str().unwrap_or("Startup").to_string(),
             tagline: reply["tagline"]
                 .as_str()
                 .unwrap_or("Ship faster")
@@ -2409,12 +2462,7 @@ fn build_landing_page(topic: &str, report: &ResearchReport) -> LandingPage {
     let differentiators: Vec<String> = report
         .competitors
         .iter()
-        .map(|c| {
-            format!(
-                "<li><strong>{}</strong> — {}</li>",
-                c.name, c.takeaway
-            )
-        })
+        .map(|c| format!("<li><strong>{}</strong> — {}</li>", c.name, c.takeaway))
         .collect();
     let differentiators_html = if differentiators.is_empty() {
         "<li>Research-backed positioning</li>".to_string()
@@ -2658,7 +2706,9 @@ const LANDING_PAGE_TEMPLATE: &str = r##"<!DOCTYPE html>
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::types::{CreateMissionRequest, Finding, MissionMode, Severity, TaskKind, WalletRole};
+    use crate::types::{
+        CreateMissionRequest, Finding, MissionMode, Severity, TaskKind, WalletRole,
+    };
     use crate::util::{keccak_hex, parse_avax};
     use alloy::primitives::U256;
     use std::time::Duration;
@@ -2701,7 +2751,11 @@ mod tests {
         for budget in ["1.0", "0.1", "2.5", "10", "0.000000000000000001"] {
             let wei = parse_avax(budget).unwrap();
             let shares = split_budget(wei, &AUDIT_SPLIT_BPS).unwrap();
-            assert_eq!(allocated_sum(&shares), wei, "audit split must sum to budget");
+            assert_eq!(
+                allocated_sum(&shares),
+                wei,
+                "audit split must sum to budget"
+            );
             let again = split_budget(wei, &AUDIT_SPLIT_BPS).unwrap();
             assert_eq!(shares, again, "split must be deterministic");
         }
@@ -2792,9 +2846,11 @@ mod tests {
         let buyer = BuyerAgent::offline();
         assert!(buyer.decompose_mission(&audit_req("abc")).is_err());
         assert!(buyer.decompose_mission(&audit_req("")).is_err());
-        assert!(buyer
-            .decompose_mission(&audit_req("0.1234567890123456789"))
-            .is_err());
+        assert!(
+            buyer
+                .decompose_mission(&audit_req("0.1234567890123456789"))
+                .is_err()
+        );
     }
 
     #[tokio::test]
@@ -2813,11 +2869,22 @@ mod tests {
         let finding = &work.findings[0];
         assert_eq!(finding.id, "F-01");
         assert_eq!(finding.severity, Severity::Critical);
-        assert!(finding.title.to_ascii_lowercase().contains("access control"));
-        assert_eq!(finding.invariant, "Only the owner can change the treasury or move funds");
+        assert!(
+            finding
+                .title
+                .to_ascii_lowercase()
+                .contains("access control")
+        );
+        assert_eq!(
+            finding.invariant,
+            "Only the owner can change the treasury or move funds"
+        );
         assert!(!finding.proven && !finding.remediated);
 
-        let test = work.invariant_test.as_ref().expect("invariant test present");
+        let test = work
+            .invariant_test
+            .as_ref()
+            .expect("invariant test present");
         assert!(test.contains("pragma solidity ^0.8.24"));
         assert!(test.contains("forge-std/Test.sol"));
         assert!(test.contains("AccessControlVault"));
@@ -2857,7 +2924,10 @@ mod tests {
         assert!(finding.title.to_ascii_lowercase().contains("bonus"));
         assert!(finding.description.contains("25%"));
 
-        let test = work.invariant_test.as_ref().expect("invariant test present");
+        let test = work
+            .invariant_test
+            .as_ref()
+            .expect("invariant test present");
         assert!(test.contains("AccountingPool"));
         assert!(test.contains("invariant_withdrawPayoutFullyDebited"));
         assert!(test.contains("target.balances"));
@@ -2915,7 +2985,11 @@ contract CustomVault {
             .findings
             .iter()
             .any(|f| f.title.contains("setTreasury") && f.title.contains("access control"));
-        assert!(flagged, "scanner should flag setTreasury: {:#?}", work.findings);
+        assert!(
+            flagged,
+            "scanner should flag setTreasury: {:#?}",
+            work.findings
+        );
         // guarded() has an explicit check and must not be flagged.
         assert!(!work.findings.iter().any(|f| f.title.contains("guarded")));
         // Deterministic across runs.
@@ -2935,7 +3009,10 @@ contract CustomVault {
         };
         let work = agent.execute(&task).await.unwrap();
 
-        let report = work.research_report.as_ref().expect("research report present");
+        let report = work
+            .research_report
+            .as_ref()
+            .expect("research report present");
         assert_eq!(report.generated_by, "deterministic");
         assert_eq!(report.competitors.len(), 3);
         assert!(!report.competitors[0].name.is_empty());
@@ -2943,7 +3020,11 @@ contract CustomVault {
         assert!(!report.recommendations.is_empty());
         assert!(!report.sources.is_empty());
         assert!(work.deliverable.content.contains("## Competitor landscape"));
-        assert!(work.deliverable.content.contains(report.competitors[0].name.as_str()));
+        assert!(
+            work.deliverable
+                .content
+                .contains(report.competitors[0].name.as_str())
+        );
 
         let again = agent.execute(&task).await.unwrap();
         assert_eq!(
@@ -2973,14 +3054,27 @@ contract CustomVault {
         };
         let work = agent.execute(&task).await.unwrap();
 
-        let patched = work.patched_source.as_ref().expect("patched source present");
+        let patched = work
+            .patched_source
+            .as_ref()
+            .expect("patched source present");
         assert_ne!(patched, DEMO_AUDIT_TARGETS_SOURCE);
         assert!(patched.contains("function setTreasury(address newTreasury) external {\n        if (msg.sender != owner) revert NotOwner();"));
-        assert!(patched.contains("function sweep() external {\n        if (msg.sender != owner) revert NotOwner();"));
+        assert!(patched.contains(
+            "function sweep() external {\n        if (msg.sender != owner) revert NotOwner();"
+        ));
         // Surgical: the rest of the file is untouched (only two guard lines added).
-        assert_eq!(patched.lines().count(), DEMO_AUDIT_TARGETS_SOURCE.lines().count() + 2);
+        assert_eq!(
+            patched.lines().count(),
+            DEMO_AUDIT_TARGETS_SOURCE.lines().count() + 2
+        );
         // Two existing guards (one per pause()) plus the two inserted ones.
-        assert_eq!(patched.matches("if (msg.sender != owner) revert NotOwner();").count(), 4);
+        assert_eq!(
+            patched
+                .matches("if (msg.sender != owner) revert NotOwner();")
+                .count(),
+            4
+        );
 
         let diff = work.patch_diff.as_ref().expect("diff present");
         // Real added lines (the --- / +++ header lines notwithstanding).
@@ -3015,9 +3109,14 @@ contract CustomVault {
             spec: "patch the pool".to_string(),
         };
         let work = agent.execute(&task).await.unwrap();
-        let patched = work.patched_source.as_ref().expect("patched source present");
+        let patched = work
+            .patched_source
+            .as_ref()
+            .expect("patched source present");
         assert!(patched.contains("uint256 payout = amount + bonus;"));
-        assert!(patched.contains("if (balances[msg.sender] < payout) revert InsufficientBalance();"));
+        assert!(
+            patched.contains("if (balances[msg.sender] < payout) revert InsufficientBalance();")
+        );
         assert!(patched.contains("balances[msg.sender] -= payout;"));
         assert!(patched.contains("totalAccounted -= payout;"));
         assert!(!patched.contains("balances[msg.sender] -= amount;"));
@@ -3028,7 +3127,8 @@ contract CustomVault {
         let agent = DeveloperPatcherAgent::offline();
         let findings = vec![Finding {
             id: "F-01".to_string(),
-            title: "State-changing function `setTreasury` lacks explicit access control".to_string(),
+            title: "State-changing function `setTreasury` lacks explicit access control"
+                .to_string(),
             severity: Severity::Medium,
             description: "The `setTreasury` function mutates contract state without a caller check"
                 .to_string(),
@@ -3043,11 +3143,16 @@ contract CustomVault {
             spec: "patch pasted source".to_string(),
         };
         let work = agent.execute(&task).await.unwrap();
-        let patched = work.patched_source.as_ref().expect("patched source present");
+        let patched = work
+            .patched_source
+            .as_ref()
+            .expect("patched source present");
         assert!(patched.contains("function setTreasury(address newTreasury) external {\n        require(msg.sender == owner, \"only owner\");"));
         // Only setTreasury changes; guarded() is left alone.
         assert_eq!(
-            patched.matches("require(msg.sender == owner, \"only owner\");").count(),
+            patched
+                .matches("require(msg.sender == owner, \"only owner\");")
+                .count(),
             1
         );
     }
@@ -3074,7 +3179,10 @@ contract CustomVault {
         assert!(page.html.contains(&report.competitors[0].name));
         assert!(page.html.contains(&report.competitors[1].name));
         assert!(page.html.contains(&report.competitors[2].name));
-        assert!(!page.html.contains("__COMPANY__"), "template placeholders must be replaced");
+        assert!(
+            !page.html.contains("__COMPANY__"),
+            "template placeholders must be replaced"
+        );
         assert_eq!(work.deliverable.kind, "artifact");
 
         let again = agent.execute(&task).await.unwrap();

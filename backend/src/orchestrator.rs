@@ -56,8 +56,8 @@ use std::sync::{Arc, Mutex};
 use tokio::sync::broadcast;
 
 pub use verifier::{
-    content_hash, forge_available, keccak256_hex, DeliverableKind, VerificationKind,
-    VerificationReport,
+    DeliverableKind, VerificationKind, VerificationReport, content_hash, forge_available,
+    keccak256_hex,
 };
 
 /// Snowtrace explorer base for Fuji transaction links.
@@ -169,7 +169,7 @@ pub fn hex_decode(s: &str) -> Result<Vec<u8>, ChainError> {
     if !s.is_ascii() {
         return Err(ChainError::Decode("non-ASCII hex".into()));
     }
-    if s.len() % 2 != 0 {
+    if !s.len().is_multiple_of(2) {
         return Err(ChainError::Decode(format!("odd-length hex: {s}")));
     }
     (0..s.len())
@@ -376,7 +376,7 @@ pub fn encode_call(signature: &str, args: &[AbiArg]) -> Result<Vec<u8>, ChainErr
                 tail.extend_from_slice(&word_u64(b.len() as u64));
                 tail.extend_from_slice(b);
                 let pad = (32 - b.len() % 32) % 32;
-                tail.extend(std::iter::repeat(0u8).take(pad));
+                tail.extend(std::iter::repeat_n(0u8, pad));
             }
             other => {
                 let w = match other {
@@ -526,6 +526,8 @@ impl Signer {
 
     /// Sign a legacy transaction and return the raw RLP bytes ready for
     /// `eth_sendRawTransaction`.
+    // The flat parameter list mirrors the RLP field order of a legacy tx.
+    #[allow(clippy::too_many_arguments)]
     pub fn sign_legacy_tx(
         &self,
         chain_id: u64,
@@ -3413,10 +3415,10 @@ impl Orchestrator {
             ("developer", &cfg.developer_key),
             ("verifier", &cfg.verifier_key),
         ] {
-            if let Some(k) = key {
-                if let Ok(signer) = Signer::from_private_key(k) {
-                    keys.insert(role.to_string(), signer);
-                }
+            if let Some(k) = key
+                && let Ok(signer) = Signer::from_private_key(k)
+            {
+                keys.insert(role.to_string(), signer);
             }
         }
         if keys.is_empty() {
@@ -3618,23 +3620,21 @@ Return a single JSON object.\nAGENT: buyer\nKIND: planner\nTARGET: {}",
             "Mission prompt: {}\nBudget: {} AVAX",
             req.prompt, req.budget_avax
         );
-        if let Ok(raw) = self.llm.complete_json(&planner_system, &planner_user).await {
-            if let Ok(json) = extract_json_object(&raw) {
-                if let Ok(map) = serde_json::from_str::<serde_json::Value>(&json) {
-                    if let Some(tasks) = map.get("tasks").and_then(|t| t.as_array()) {
-                        for (i, t) in tasks.iter().take(plan.len()).enumerate() {
-                            if let Some(title) = t.get("title").and_then(|v| v.as_str()) {
-                                if !title.trim().is_empty() {
-                                    plan[i].title = title.to_string();
-                                }
-                            }
-                            if let Some(brief) = t.get("brief").and_then(|v| v.as_str()) {
-                                if !brief.trim().is_empty() {
-                                    plan[i].brief = brief.to_string();
-                                }
-                            }
-                        }
-                    }
+        if let Ok(raw) = self.llm.complete_json(&planner_system, &planner_user).await
+            && let Ok(json) = extract_json_object(&raw)
+            && let Ok(map) = serde_json::from_str::<serde_json::Value>(&json)
+            && let Some(tasks) = map.get("tasks").and_then(|t| t.as_array())
+        {
+            for (i, t) in tasks.iter().take(plan.len()).enumerate() {
+                if let Some(title) = t.get("title").and_then(|v| v.as_str())
+                    && !title.trim().is_empty()
+                {
+                    plan[i].title = title.to_string();
+                }
+                if let Some(brief) = t.get("brief").and_then(|v| v.as_str())
+                    && !brief.trim().is_empty()
+                {
+                    plan[i].brief = brief.to_string();
                 }
             }
         }
@@ -5029,13 +5029,15 @@ mod tests {
             rlp_bytes(&[]),
             rlp_bytes(&[]),
         ];
-        let digest = Keccak256::new_with_prefix(&rlp_list(&fields));
+        let digest = Keccak256::new_with_prefix(rlp_list(&fields));
         let (sig, recid) = signer.key.sign_digest_recoverable(digest.clone()).unwrap();
-        assert!(signer
-            .key
-            .verifying_key()
-            .verify_prehash(&digest.clone().finalize(), &sig)
-            .is_ok());
+        assert!(
+            signer
+                .key
+                .verifying_key()
+                .verify_prehash(&digest.clone().finalize(), &sig)
+                .is_ok()
+        );
         let recovered =
             k256::ecdsa::VerifyingKey::recover_from_digest(digest, &sig, recid).unwrap();
         assert_eq!(recovered, *signer.key.verifying_key());
@@ -5344,10 +5346,12 @@ mod tests {
         let events = sink.events();
 
         assert_eq!(mission.tasks.len(), 2);
-        assert!(mission
-            .tasks
-            .iter()
-            .all(|t| t.status == TaskStatus::Completed));
+        assert!(
+            mission
+                .tasks
+                .iter()
+                .all(|t| t.status == TaskStatus::Completed)
+        );
         assert_eq!(mission.phase, MissionPhase::Refunded);
         assert!(mission.result.is_some());
 
@@ -5366,8 +5370,8 @@ mod tests {
         assert!(joined.contains("mission.completed"));
         // Every onchain step carries a chain ref.
         for e in &events {
-            if e.chain.is_some() {
-                assert!(!e.chain.as_ref().unwrap().tx_hash.is_empty());
+            if let Some(chain) = &e.chain {
+                assert!(!chain.tx_hash.is_empty());
             }
         }
         // Paid <= budget.

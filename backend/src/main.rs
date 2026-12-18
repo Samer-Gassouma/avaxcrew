@@ -6,7 +6,7 @@
 
 use clap::Parser;
 use mercury::{api, config::Config, relayer::Relayer};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 /// Label gutter width for the human-readable summaries.
 const LABEL_WIDTH: usize = 14;
@@ -114,7 +114,7 @@ fn grouped(n: u64) -> String {
     let digits = n.to_string();
     let mut out = String::with_capacity(digits.len() + digits.len() / 3);
     for (index, digit) in digits.chars().enumerate() {
-        if index > 0 && (digits.len() - index) % 3 == 0 {
+        if index > 0 && (digits.len() - index).is_multiple_of(3) {
             out.push(',');
         }
         out.push(digit);
@@ -146,7 +146,10 @@ fn status_summary(s: &Value) -> String {
     let mut out = String::new();
     out.push_str(&row("network", &format!("{network} (chain {chain_id})")));
     match s.get("blockNumber").and_then(Value::as_u64) {
-        Some(block) => out.push_str(&row("rpc", &format!("reachable · block {}", grouped(block)))),
+        Some(block) => out.push_str(&row(
+            "rpc",
+            &format!("reachable · block {}", grouped(block)),
+        )),
         None => out.push_str(&row("rpc", "unreachable")),
     }
     let engine_label = if forced {
@@ -180,10 +183,7 @@ fn mission_summary(m: &Value) -> String {
         .or_else(|| m.get("phase"))
         .and_then(Value::as_str)
         .unwrap_or("unknown");
-    let simulated = m
-        .get("simulated")
-        .and_then(Value::as_bool)
-        .unwrap_or(false);
+    let simulated = m.get("simulated").and_then(Value::as_bool).unwrap_or(false);
     let mut out = format!(
         "{} · {} · {}{}\n",
         text_of(m, "id"),
@@ -427,23 +427,17 @@ mod tests {
         assert!(out.contains("  budget    1 AVAX\n"));
         assert!(out.contains("  target    access-control-vault\n"));
         assert!(out.contains("tasks (1)\n"));
-        assert!(out.contains(
-            "  1  audit     Completed pass   Detect unauthorized treasury changes\n"
-        ));
+        assert!(
+            out.contains("  1  audit     Completed pass   Detect unauthorized treasury changes\n")
+        );
         assert!(out.contains("findings (1)\n"));
         assert!(out.contains("F-001"));
         assert!(out.contains("high"));
         assert!(out.contains("proven · remediated"));
         assert!(out.contains("Unauthorized treasury sweep"));
         assert!(out.contains("ledger (2)\n"));
-        assert!(out.contains(&format!(
-            "  {:<22}{:<10}0 AVAX\n",
-            "mission.created", "sim"
-        )));
-        assert!(out.contains(&format!(
-            "  {:<22}{:<10}0.01 AVAX\n",
-            "task.settled", "#42"
-        )));
+        assert!(out.contains(&format!("  {:<22}{:<10}0 AVAX\n", "mission.created", "sim")));
+        assert!(out.contains(&format!("  {:<22}{:<10}0.01 AVAX\n", "task.settled", "#42")));
         assert!(out.contains("deliverables (1)\n"));
         assert!(out.contains("report"));
         assert!(out.contains("Audit report"));
