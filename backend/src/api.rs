@@ -6,13 +6,13 @@ use crate::{
     util::snowtrace_address_url,
 };
 use axum::{
-    extract::{ws::Message, Path, State, WebSocketUpgrade},
-    http::{header, request::Parts as RequestParts, HeaderValue, Method, StatusCode},
+    Json, Router,
+    extract::{Path, State, WebSocketUpgrade, ws::Message},
+    http::{HeaderValue, Method, StatusCode, header, request::Parts as RequestParts},
     response::IntoResponse,
     routing::get,
-    Json, Router,
 };
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::{
     collections::BTreeMap,
     sync::{Arc, Mutex},
@@ -129,8 +129,7 @@ impl App {
         }
         let budget = engine::avax_to_wei(&r.budget_avax).map_err(|e| e.to_string())?;
         if r.prompt.trim().is_empty()
-            || budget < 4
-            || budget > u128::MAX / 10000
+            || !(4..=u128::MAX / 10000).contains(&budget)
             || r.deadline_minutes.unwrap_or_default() > u64::MAX / 120
         {
             return Err("Invalid prompt, deadline or budget".into());
@@ -195,11 +194,12 @@ impl App {
                     json!(m.phase)
                 };
                 v["simulated"] = json!(m.ledger.iter().all(|e| e.block_number.is_none()));
-                v["deliverables"] = json!(m
-                    .tasks
-                    .iter()
-                    .flat_map(|t| &t.deliverables)
-                    .collect::<Vec<_>>());
+                v["deliverables"] = json!(
+                    m.tasks
+                        .iter()
+                        .flat_map(|t| &t.deliverables)
+                        .collect::<Vec<_>>()
+                );
                 record.view = v;
             }
             Err(e) => {
@@ -236,10 +236,10 @@ async fn create(
     authorize(&a, &headers)?;
     let deferred = body.get("autoRun") == Some(&Value::Bool(false));
     if let Some(obj) = body.as_object_mut() {
-        if !obj.contains_key("budgetAvax") {
-            if let Some(b) = obj.remove("budget") {
-                obj.insert("budgetAvax".into(), b);
-            }
+        if !obj.contains_key("budgetAvax")
+            && let Some(b) = obj.remove("budget")
+        {
+            obj.insert("budgetAvax".into(), b);
         }
         if obj.get("budgetAvax").is_some_and(Value::is_number) {
             obj["budgetAvax"] = json!(obj["budgetAvax"].to_string());
@@ -395,12 +395,47 @@ pub fn router(relayer: Relayer) -> Router {
         )
         .with_state(App::new(relayer))
 }
+
+fn cors_allows(origin: &HeaderValue, _req: &RequestParts) -> bool {
+    let Ok(raw) = origin.to_str() else {
+        return false;
+    };
+    let o = raw.trim_end_matches('/').to_ascii_lowercase();
+    o == "http://localhost:3000"
+        || o == "http://127.0.0.1:3000"
+        || is_https_subdomain(&o, "vercel.app")
+        || is_https_subdomain(&o, "trycloudflare.com")
+}
+
+/// Matches `https://<non-empty-subdomain>.<domain>` with valid DNS labels,
+/// rejecting bare domains, other schemes, ports, paths and suffix tricks.
+fn is_https_subdomain(origin: &str, domain: &str) -> bool {
+    let Some(host) = origin.strip_prefix("https://") else {
+        return false;
+    };
+    let Some(subdomain) = host.strip_suffix(domain) else {
+        return false;
+    };
+    let Some(subdomain) = subdomain.strip_suffix('.') else {
+        return false;
+    };
+    !subdomain.is_empty()
+        && subdomain.split('.').all(|label| {
+            !label.is_empty()
+                && !label.starts_with('-')
+                && !label.ends_with('-')
+                && label
+                    .bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || b == b'-')
+        })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::config::Config;
     use axum::{
-        body::{to_bytes, Body},
+        body::{Body, to_bytes},
         http::Request,
     };
     use tower::ServiceExt;
@@ -444,10 +479,7 @@ mod tests {
 
     #[tokio::test]
     async fn health_reports_configured_forge_path_availability() {
-        let dir = std::env::temp_dir().join(format!(
-            "mercury-forge-health-{}",
-            std::process::id()
-        ));
+        let dir = std::env::temp_dir().join(format!("mercury-forge-health-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let forge = dir.join("forge");
         std::fs::write(&forge, b"#!/bin/sh\n").unwrap();
@@ -539,38 +571,4 @@ mod tests {
             );
         }
     }
-}
-
-fn cors_allows(origin: &HeaderValue, _req: &RequestParts) -> bool {
-    let Ok(raw) = origin.to_str() else {
-        return false;
-    };
-    let o = raw.trim_end_matches('/').to_ascii_lowercase();
-    o == "http://localhost:3000"
-        || o == "http://127.0.0.1:3000"
-        || is_https_subdomain(&o, "vercel.app")
-        || is_https_subdomain(&o, "trycloudflare.com")
-}
-
-/// Matches `https://<non-empty-subdomain>.<domain>` with valid DNS labels,
-/// rejecting bare domains, other schemes, ports, paths and suffix tricks.
-fn is_https_subdomain(origin: &str, domain: &str) -> bool {
-    let Some(host) = origin.strip_prefix("https://") else {
-        return false;
-    };
-    let Some(subdomain) = host.strip_suffix(domain) else {
-        return false;
-    };
-    let Some(subdomain) = subdomain.strip_suffix('.') else {
-        return false;
-    };
-    !subdomain.is_empty()
-        && subdomain.split('.').all(|label| {
-            !label.is_empty()
-                && !label.starts_with('-')
-                && !label.ends_with('-')
-                && label
-                    .bytes()
-                    .all(|b| b.is_ascii_alphanumeric() || b == b'-')
-        })
 }

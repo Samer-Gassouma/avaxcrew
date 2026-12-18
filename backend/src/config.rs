@@ -77,7 +77,11 @@ impl Config {
 
     fn from_env() -> Self {
         let env = |k: &str| std::env::var(k).ok();
-        let env_or = |k: &str, d: &str| env(k).filter(|v| !v.is_empty()).unwrap_or_else(|| d.to_string());
+        let env_or = |k: &str, d: &str| {
+            env(k)
+                .filter(|v| !v.is_empty())
+                .unwrap_or_else(|| d.to_string())
+        };
 
         let llm_provider = env_or("LLM_PROVIDER", "auto");
         let (llm_provider, deepseek_key, openai_key) = match llm_provider.as_str() {
@@ -131,9 +135,8 @@ impl Config {
             deepseek_model: env_or("DEEPSEEK_MODEL", "deepseek-chat"),
             openai_api_key: openai_key,
             openai_model: env_or("OPENAI_MODEL", "gpt-4o-mini"),
-            force_simulated: env("MERCURY_FORCE_SIMULATED").is_some_and(|v| {
-                v == "1" || v.eq_ignore_ascii_case("true")
-            }),
+            force_simulated: env("MERCURY_FORCE_SIMULATED")
+                .is_some_and(|v| v == "1" || v.eq_ignore_ascii_case("true")),
             forge_path: env("FORGE_PATH").filter(|v| !v.is_empty()),
             forge_std_path: env("FORGE_STD_PATH"),
             mission_deadline_minutes: env("MISSION_DEADLINE_MINUTES")
