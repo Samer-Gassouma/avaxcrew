@@ -165,15 +165,14 @@ All endpoints below were verified live on 18 Dec 2026. Both backend deployments 
 | `AccessControlVault` (demo) | `0x67D216A7Df3B4f05dD637ca0A484d5AE9B900e37` | [View](https://testnet.snowtrace.io/address/0x67D216A7Df3B4f05dD637ca0A484d5AE9B900e37) |
 | `AccountingPool` (demo) | `0x6555962A703471eDc170a7b4537F4BCb2907c775` | [View](https://testnet.snowtrace.io/address/0x6555962A703471eDc170a7b4537F4BCb2907c775) |
 
-The backend at the Render URL reports the same registry/escrow addresses via `GET /api/status`.
+The backend at the unified live deployment reports the same registry/escrow addresses via `GET /api/status`.
 
 **Deployed services:**
 
 | Service | URL | Notes |
 | --- | --- | --- |
-| Frontend (Vercel) | https://mercury-avax-samers-projects-e0e34ea8.vercel.app | responds with HTTP 200 |
-| Backend (Render) | https://mercury-backend-hi2t.onrender.com | `GET /api/health` -> `ok: true`, `chain_id: 43113`, `forgeAvailable: true` |
-| Self-hosted `monastir-server` (Docker) behind a Cloudflare tunnel | https://nuclear-joke-footwear-optimum.trycloudflare.com | same backend API; `/api/health` -> `ok: true`, `chain_id: 43113`, `forgeAvailable: true` |
+| Frontend (unified live deployment) | https://nuclear-joke-footwear-optimum.trycloudflare.com | responds with HTTP 200 |
+| Backend API (unified live deployment) | https://nuclear-joke-footwear-optimum.trycloudflare.com | `GET /api/health` -> `ok: true`, `chain_id: 43113`, `forgeAvailable: true` |
 
 **Live stack smoke:** `scripts/smoke_live_stack.sh` (defaults to the URLs above) -> 8/8 checks passed (frontend HTTP 200, `/health` ok=true with `forgeAvailable=true`, `/api/agents` roster, Mode A + Mode B missions created and settled, `/api/ledger`).
 
@@ -289,7 +288,7 @@ back to `npm install`). `frontend/.env.example` is stale (AgentEscrow-era vars) 
 5. **Align everything to Rust backend on :8000**: rewrite `backend/README.md` + `backend/.env.example`, update `scripts/start_all.sh` and `scripts/run_e2e_demo.sh`, `shared/api-schema.json` servers block, README port references, `TASKS.md` Track 1 prompt, and the Playwright suite in `tests/`.
 6. **Rebase/merge remaining feature branches** onto `main`: `feat/live-demo` (seed script + judge demo guide), `feat/submission` (hackathon submission copy), `feat/fuji-tools` (funding check, Snowtrace verification, deployment docs); also review `feat/ci-fix`, `feat/frontend-polish`, `feat/integration`, `feat/backend-agents`, `feat/backend-orchestrator`, `feat/backend-relayer`, `feat/rust-server`.
 7. **Full Fuji run** of Mode A and Mode B with Snowtrace links, fill in `tests/QA_REPORT.md`, submission.
-8. **Documentation**: `docs/ARCHITECTURE.md` created — unified architecture reference for the Rust backend + Next.js Vercel frontend + Render backend deployment.
+8. **Documentation**: `docs/ARCHITECTURE.md` created — unified architecture reference for the Rust backend + Next.js frontend + unified backend deployment.
 
 ## 13. Rules
 

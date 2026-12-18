@@ -20,8 +20,7 @@
 | Track | Autonomous AI agents · Avalanche Fuji C-Chain (43113) |
 | Repository | https://github.com/Samer-Gassouma/avaxcrew |
 | Live demo | https://nuclear-joke-footwear-optimum.trycloudflare.com |
-| Backend API | https://mercury-backend-hi2t.onrender.com |
-| Self-hosted API (Monastir) | https://nuclear-joke-footwear-optimum.trycloudflare.com |
+| Backend API | https://nuclear-joke-footwear-optimum.trycloudflare.com |
 | Video | https://github.com/Samer-Gassouma/avaxcrew/releases/download/v1.0-demo/mercury_demo_v2.mp4 |
 | Video release page | https://github.com/Samer-Gassouma/avaxcrew/releases/tag/v1.0-demo |
 | Contact | Samer Gassouma · samer.samm12@gmail.com |
@@ -70,8 +69,7 @@ Autonomous AI agents can reason, plan, and produce work — but they cannot reli
 | Service | URL | Verified |
 |---|---|---|
 | Frontend (unified live deployment) | https://nuclear-joke-footwear-optimum.trycloudflare.com | HTTP `200` |
-| Backend API (Render) | https://mercury-backend-hi2t.onrender.com | `/api/health` HTTP `200`, `ok: true`, `chain_id: 43113`, `forgeAvailable: true` |
-| Self-hosted API (Monastir, Cloudflare Tunnel) | https://nuclear-joke-footwear-optimum.trycloudflare.com | `/api/health` HTTP `200`, `ok: true`, `chain_id: 43113`, `forgeAvailable: true` |
+| Backend API (unified live deployment) | https://nuclear-joke-footwear-optimum.trycloudflare.com | `/api/health` HTTP `200`, `ok: true`, `chain_id: 43113`, `forgeAvailable: true` |
 
 ### Fuji C-Chain (43113) Contracts
 
@@ -96,8 +94,8 @@ Autonomous AI agents can reason, plan, and produce work — but they cannot reli
 ### Judge Verification — 3 Commands
 
 ```bash
-curl -s https://mercury-backend-hi2t.onrender.com/api/health
-curl -s https://mercury-backend-hi2t.onrender.com/api/status
+curl -s https://nuclear-joke-footwear-optimum.trycloudflare.com/api/health
+curl -s https://nuclear-joke-footwear-optimum.trycloudflare.com/api/status
 curl -s -o /dev/null -w "%{http_code}\n" https://nuclear-joke-footwear-optimum.trycloudflare.com
 ```
 
@@ -172,7 +170,7 @@ Research → build → verify, demonstrated with an AI startup landing page:
 ## 10. Final Submission Checklist
 
 - [x] Contracts deployed on Fuji; all four addresses verified on chain 43113 and linked to Snowtrace.
-- [x] Frontend (Vercel), Render API, and Monastir self-hosted tunnel verified live with `forgeAvailable: true`.
+- [x] Unified live deployment verified live with `forgeAvailable: true`.
 - [x] Foundry 46/46 tests, Rust 80/80 tests, 8/8 live smoke checks passing.
 - [x] Record/upload the ≤ 2-minute demo video and paste its URL in both portals — https://github.com/Samer-Gassouma/avaxcrew/releases/download/v1.0-demo/mercury_demo_v2.mp4
 - [ ] Paste §1–§5 into Cursor Austria and Avalanche Team1 Hub; attach repo and video links.

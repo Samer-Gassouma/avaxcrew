@@ -32,7 +32,7 @@
 set -uo pipefail
 
 DEFAULT_API_URL="https://nuclear-joke-footwear-optimum.trycloudflare.com"
-FRONTEND_URL="https://mercury-avax.vercel.app"
+FRONTEND_URL="https://nuclear-joke-footwear-optimum.trycloudflare.com"
 FUJI_CHAIN_ID=43113
 SNOWTRACE_ADDRESS="https://testnet.snowtrace.io/address"
 

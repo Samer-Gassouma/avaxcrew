@@ -6,7 +6,7 @@ settle payment through programmable on-chain escrow.
 
 This document describes the deployed system with three diagrams:
 
-1. [System Architecture](#1-system-architecture) — Vercel frontend → Rust/Foundry Docker backend → Avalanche Fuji contracts
+1. [System Architecture](#1-system-architecture) — Next.js frontend → Rust/Foundry Docker backend → Avalanche Fuji contracts
 2. [Mode A — Smart-Contract Invariant Verification & Auto-Remediation](#2-mode-a--smart-contract-invariant-verification--auto-remediation)
 3. [Mode B — Autonomous Multi-Agent Bidding & Escrow Settlement](#3-mode-b--autonomous-multi-agent-bidding--escrow-settlement)
 
@@ -16,8 +16,8 @@ This document describes the deployed system with three diagrams:
 
 | Component | Endpoint / Address | Status |
 |---|---|---|
-| Frontend (Vercel, Next.js) | https://mercury-avax-samers-projects-e0e34ea8.vercel.app | HTTP 200 |
-| Backend API (Render, Rust Docker) | https://mercury-backend-hi2t.onrender.com | `/api/health` → `ok: true`, `forgeAvailable: true` |
+| Frontend (unified live deployment, Next.js) | https://nuclear-joke-footwear-optimum.trycloudflare.com | HTTP 200 |
+| Backend API (unified live deployment) | https://nuclear-joke-footwear-optimum.trycloudflare.com | `/api/health` → `ok: true`, `forgeAvailable: true` |
 | Network | Avalanche Fuji C-Chain, chainId `43113` | block 62883582 at verification time |
 | Fuji JSON-RPC | https://api.avax-test.network/ext/bc/C/rpc | live |
 | Explorer | https://testnet.snowtrace.io | live |
@@ -34,9 +34,9 @@ This document describes the deployed system with three diagrams:
 Re-verify the live stack with three commands:
 
 ```bash
-curl -s https://mercury-backend-hi2t.onrender.com/api/health   # ok: true, chainId 43113
-curl -s https://mercury-backend-hi2t.onrender.com/api/status   # registry/escrow addresses above, network Fuji
-curl -s -o /dev/null -w "%{http_code}\n" https://mercury-avax-samers-projects-e0e34ea8.vercel.app
+curl -s https://nuclear-joke-footwear-optimum.trycloudflare.com/api/health   # ok: true, chainId 43113
+curl -s https://nuclear-joke-footwear-optimum.trycloudflare.com/api/status   # registry/escrow addresses above, network Fuji
+curl -s -o /dev/null -w "%{http_code}\n" https://nuclear-joke-footwear-optimum.trycloudflare.com
 ```
 
 ### Demo agent wallets (testnet-only, Fuji)
@@ -56,13 +56,13 @@ curl -s -o /dev/null -w "%{http_code}\n" https://mercury-avax-samers-projects-e0
 flowchart TB
     HUMAN["Human operator"]
 
-    subgraph VERCEL["Vercel — Next.js frontend"]
-        FE["Dashboard (App Router)<br/>mercury-avax-samers-projects-e0e34ea8.vercel.app<br/>Mission timeline · Live escrow ledger · Snowtrace links"]
+    subgraph VERCEL["Frontend (unified live deployment) — Next.js app"]
+        FE["Dashboard (App Router)<br/>nuclear-joke-footwear-optimum.trycloudflare.com/app<br/>Mission timeline · Live escrow ledger · Snowtrace links"]
     end
 
-    subgraph RENDER["Render — Docker web service, port 8000, health check /health"]
+    subgraph RENDER["Backend (unified live deployment) — Docker web service, port 8000, health check /health"]
         subgraph IMAGE["mercury image — multi-stage Dockerfile<br/>rust:1-bookworm builder + ghcr.io/foundry-rs/foundry + debian:bookworm-slim runtime"]
-            API["Rust axum API + orchestrator<br/>mercury-backend-hi2t.onrender.com<br/>REST /api/* · WebSocket /ws"]
+            API["Rust axum API + orchestrator<br/>nuclear-joke-footwear-optimum.trycloudflare.com<br/>REST /api/* · WebSocket /ws"]
             AGENTS["Specialist agents<br/>Auditor · Developer · Researcher · Verifier<br/>LLM-driven or deterministic bank"]
             FORGE["forge (Foundry)<br/>/usr/local/bin/forge<br/>EVM invariant verification on temp projects"]
         end
@@ -94,10 +94,10 @@ flowchart TB
 
 ### Component notes
 
-- **Frontend (Vercel)** — Next.js App Router dashboard. Streams mission progress over
+- **Frontend (unified live deployment)** — Next.js App Router dashboard. Streams mission progress over
   WebSocket (`/ws`), renders the escrow ledger, and links every transaction hash and
   contract address to Snowtrace.
-- **Backend (Render, Docker)** — Rust binary (`axum`, `alloy`, `k256`) built in a
+- **Backend (unified live deployment, Docker)** — Rust binary (`axum`, `alloy`, `k256`) built in a
   multi-stage Dockerfile. The runtime image ships the Foundry `forge` binary so Mode A
   EVM verification runs **inside the container**: the verifier materialises a temporary
   Foundry project per task/attempt and runs `forge test --json`, parsing per-test results.

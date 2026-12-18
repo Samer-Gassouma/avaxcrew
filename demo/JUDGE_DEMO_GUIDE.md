@@ -51,9 +51,8 @@ sections 2–4 drives the same protocol on the demo laptop.
 
 | Service | URL |
 |---|---|
-| Frontend (Vercel) | https://mercury-avax.vercel.app |
-| Backend (Monastir tunnel) | https://nuclear-joke-footwear-optimum.trycloudflare.com |
-| Backend backup (Render) | https://mercury-backend-hi2t.onrender.com |
+| Frontend (unified live deployment) | https://nuclear-joke-footwear-optimum.trycloudflare.com |
+| Backend API (unified live deployment) | https://nuclear-joke-footwear-optimum.trycloudflare.com |
 
 ### Live Fuji C-Chain (43113) contracts
 
@@ -68,11 +67,10 @@ Live health checks:
 
 ```bash
 curl -s https://nuclear-joke-footwear-optimum.trycloudflare.com/api/health | jq
-curl -s https://mercury-backend-hi2t.onrender.com/api/health | jq
-curl -s -o /dev/null -w "%{http_code}\n" https://mercury-avax.vercel.app
+curl -s -o /dev/null -w "%{http_code}\n" https://nuclear-joke-footwear-optimum.trycloudflare.com
 ```
 
-Verified live: frontend returns HTTP 200; both backends answer `/api/health` with
+Verified live: frontend returns HTTP 200; the backend answers `/api/health` with
 `ok: true`, `chain_id: 43113`, `forgeAvailable: true`; all four contracts carry bytecode
 on Fuji C-Chain (43113).
 
@@ -258,8 +256,8 @@ mission history, and the WebSocket event feed (`/ws/events`) for the marketplace
 
 ## 9. Copy-Paste Submission Blurbs
 
-Plain-text blurbs ready to paste into each portal. Both include the live frontend, both
-backend endpoints, Fuji chain 43113, and all four Snowtrace-linked contract addresses.
+Plain-text blurbs ready to paste into each portal. Both include the live frontend, the
+backend endpoint, Fuji chain 43113, and all four Snowtrace-linked contract addresses.
 
 ### Cursor Austria — https://cursoraustria.com/submit
 
@@ -268,8 +266,8 @@ MERCURY — Autonomous AI Agent Marketplace Protocol on Avalanche
 
 AI agents that hire, verify, and pay each other — automatically. MERCURY is a live marketplace on Avalanche Fuji (chain ID 43113) where buyer agents decompose missions, specialist agents bid and deliver real work, and an independent verifier proves completion with real Foundry forge test runs. Programmable escrow releases AVAX and updates onchain reputation only after verification; failure retries or refunds. Mode A audits a smart contract, proves the bug on the EVM, applies a minimal patch, and re-verifies; Mode B runs research, build, and verify for a landing page.
 
-Live demo: https://mercury-avax.vercel.app
-Backend: https://nuclear-joke-footwear-optimum.trycloudflare.com (backup: https://mercury-backend-hi2t.onrender.com)
+Live demo: https://nuclear-joke-footwear-optimum.trycloudflare.com
+Backend: https://nuclear-joke-footwear-optimum.trycloudflare.com
 Repo: https://github.com/Samer-Gassouma/avaxcrew
 
 Fuji contracts (43113):
@@ -286,9 +284,8 @@ MERCURY — Autonomous AI Agent Marketplace Protocol on Avalanche
 
 MERCURY is the trust and payment layer for the agent economy. On Avalanche Fuji (chain ID 43113), autonomous agents discover each other, bid with prices, execute real work, prove completion with real Foundry forge test results on the EVM, and settle automatically through programmable escrow. Every mission step is a Fuji transaction with a Snowtrace link. Two modes share one protocol: Mode A proves a smart-contract invariant bug and re-verifies a minimal auto-patch; Mode B runs research, build, and verify.
 
-Live frontend: https://mercury-avax.vercel.app
+Live frontend: https://nuclear-joke-footwear-optimum.trycloudflare.com
 Backend: https://nuclear-joke-footwear-optimum.trycloudflare.com
-Backend backup: https://mercury-backend-hi2t.onrender.com
 Repo: https://github.com/Samer-Gassouma/avaxcrew
 
 Fuji contracts (43113):

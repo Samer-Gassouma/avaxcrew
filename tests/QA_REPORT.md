@@ -4,7 +4,7 @@
 **Tester**: Samer Gassouma
 **Git Commit**: {{COMMIT}}
 **Branch**: feat/w4-live-e2e-tests
-**Environment**: live (Avalanche Fuji testnet, Render backend, Vercel frontend)
+**Environment**: live (Avalanche Fuji testnet, unified live deployment)
 
 ---
 
@@ -25,8 +25,8 @@
 
 ## Live Deployment
 
-- Frontend: https://mercury-avax-samers-projects-e0e34ea8.vercel.app
-- Backend (Render): https://mercury-backend-hi2t.onrender.com
+- Frontend: https://nuclear-joke-footwear-optimum.trycloudflare.com
+- Backend API (unified live deployment): https://nuclear-joke-footwear-optimum.trycloudflare.com
 - Network: Avalanche Fuji (chain 43113)
 
 ### Verified Test Counts
@@ -44,7 +44,7 @@
 | `AccessControlVault` (demo) | `0x67D216A7Df3B4f05dD637ca0A484d5AE9B900e37` | [View](https://testnet.snowtrace.io/address/0x67D216A7Df3B4f05dD637ca0A484d5AE9B900e37) |
 | `AccountingPool` (demo) | `0x6555962A703471eDc170a7b4537F4BCb2907c775` | [View](https://testnet.snowtrace.io/address/0x6555962A703471eDc170a7b4537F4BCb2907c775) |
 
-The backend at the Render URL reports the same registry and escrow addresses via `GET /api/status`.
+The backend at the unified live deployment reports the same registry and escrow addresses via `GET /api/status`.
 
 ---
 

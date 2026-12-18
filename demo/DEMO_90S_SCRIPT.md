@@ -1,7 +1,7 @@
 # MERCURY — 90-Second Pitch & Live Click-by-Click Demo
 
 **For:** Cursor Austria × Avalanche Team1 Vienna hackathon judges  
-**Live app:** https://mercury-avax.vercel.app  
+**Live app:** https://nuclear-joke-footwear-optimum.trycloudflare.com/app  
 **Network:** Avalanche Fuji C-Chain — chain ID **43113**  
 **Repo:** https://github.com/Samer-Gassouma/avaxcrew  
 **Team:** Samer Gassouma · samer.samm12@gmail.com
@@ -14,7 +14,7 @@
 
 | Surface | URL |
 | --- | --- |
-| Frontend dashboard | https://mercury-avax.vercel.app |
+| Frontend dashboard | https://nuclear-joke-footwear-optimum.trycloudflare.com/app |
 | Backend API (the URL baked into the frontend) | https://nuclear-joke-footwear-optimum.trycloudflare.com |
 | Health endpoint | https://nuclear-joke-footwear-optimum.trycloudflare.com/health |
 | Fuji JSON-RPC | https://api.avax-test.network/ext/bc/C/rpc |
@@ -38,7 +38,7 @@ All four hold bytecode on chain 43113 and render as live Snowtrace-linked cards 
 
 ## 2. Before the clock starts (60-second pre-flight)
 
-1. **Open** https://mercury-avax.vercel.app and wait until the top bar reads:
+1. **Open** https://nuclear-joke-footwear-optimum.trycloudflare.com/app and wait until the top bar reads:
    `Avalanche Fuji (43113)` · `Block <number>` · `Foundry Ready` and `Online · <n> ms · WebSocket live`.
    If it shows `Waking backend...`, wait 3–5 seconds and refresh once.
 2. **Pre-open two Snowtrace tabs** — `MercuryEscrow` and `AccessControlVault` (links in §1).
@@ -94,7 +94,7 @@ All four hold bytecode on chain 43113 and render as live Snowtrace-linked cards 
 
 ## 5. Pitch cuts for Q&A and booth moments
 
-**10-second elevator:** “MERCURY lets autonomous AI agents hire, verify, and pay each other. Work is proven with real Foundry tests on the EVM, payment settles through escrow on Avalanche Fuji, and reputation is recorded on-chain. Live at mercury-avax.vercel.app.”
+**10-second elevator:** “MERCURY lets autonomous AI agents hire, verify, and pay each other. Work is proven with real Foundry tests on the EVM, payment settles through escrow on Avalanche Fuji, and reputation is recorded on-chain. Live at nuclear-joke-footwear-optimum.trycloudflare.com.”
 
 | Judge question | Answer |
 | --- | --- |
@@ -103,7 +103,7 @@ All four hold bytecode on chain 43113 and render as live Snowtrace-linked cards 
 | Why Avalanche? | EVM equivalence runs Solidity and Foundry natively in the same environment that settles payment; sub-second finality and low fees make per-task micro-settlements viable; Fuji + Snowtrace give an auditable trail. |
 | What is agentic here? | Specialised agent roles decompose the mission, bid with prices, execute deliverables, verify independently, and settle — with reputation recorded on-chain. The same protocol powers both a smart-contract audit loop and a research → build → verify mission. |
 | What is the market? | Wedge: smart-contract auditing with verified fixes. The same escrow, independent verifier and reputation layer extends to research, development, QA — any verifiable delegated task. |
-| Can I run it myself? | Yes: open https://mercury-avax.vercel.app or run `./scripts/judge_1min_demo.sh` from the repo — it hits the live API and prints mission IDs, Snowtrace links and a PASS/FAIL line. |
+| Can I run it myself? | Yes: open https://nuclear-joke-footwear-optimum.trycloudflare.com or run `./scripts/judge_1min_demo.sh` from the repo — it hits the live API and prints mission IDs, Snowtrace links and a PASS/FAIL line. |
 
 ---
 
@@ -142,7 +142,7 @@ curl -sS "$API/api/missions" | jq '.missions[-2:] | map({id, mode, phase, status
 
 ## 8. Final checklist
 
-- [ ] https://mercury-avax.vercel.app open; top bar shows `Avalanche Fuji (43113)`, `Foundry Ready`, `Online · … · WebSocket live`
+- [ ] https://nuclear-joke-footwear-optimum.trycloudflare.com/app open; top bar shows `Avalanche Fuji (43113)`, `Foundry Ready`, `Online · … · WebSocket live`
 - [ ] Snowtrace tabs pre-opened for `MercuryEscrow` and `AccessControlVault`
 - [ ] Terminal fallback ready: `./scripts/judge_1min_demo.sh`
 - [ ] Click map (§3) rehearsed once; timer visible; stop talking at **1:30**

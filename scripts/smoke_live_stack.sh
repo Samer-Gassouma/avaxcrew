@@ -12,8 +12,8 @@
 #   scripts/smoke_live_stack.sh [BACKEND_URL] [FRONTEND_URL]
 #
 # Arguments:
-#   $1  Backend base URL (default: https://mercury-backend-hi2t.onrender.com)
-#   $2  Frontend URL (default: https://mercury-avax-samers-projects-e0e34ea8.vercel.app)
+#   $1  Backend base URL (default: https://nuclear-joke-footwear-optimum.trycloudflare.com)
+#   $2  Frontend URL (default: https://nuclear-joke-footwear-optimum.trycloudflare.com)
 # Options:
 #   --backend-url <url>   override the backend base URL
 #   --frontend-url <url>  override the frontend URL
@@ -30,8 +30,8 @@
 
 set -uo pipefail
 
-BACKEND_URL="${BACKEND_URL:-${API_URL:-https://mercury-backend-hi2t.onrender.com}}"
-FRONTEND_URL="${FRONTEND_URL:-https://mercury-avax-samers-projects-e0e34ea8.vercel.app}"
+BACKEND_URL="${BACKEND_URL:-${API_URL:-https://nuclear-joke-footwear-optimum.trycloudflare.com}}"
+FRONTEND_URL="${FRONTEND_URL:-https://nuclear-joke-footwear-optimum.trycloudflare.com}"
 COLD_START_RETRIES="${COLD_START_RETRIES:-5}"
 COLD_START_WAIT="${COLD_START_WAIT:-5}"
 FUJI_CHAIN_ID="43113"
@@ -46,8 +46,8 @@ Usage:
   scripts/smoke_live_stack.sh [BACKEND_URL] [FRONTEND_URL]
 
 Arguments:
-  $1  Backend base URL (default: https://mercury-backend-hi2t.onrender.com)
-  $2  Frontend URL (default: https://mercury-avax-samers-projects-e0e34ea8.vercel.app)
+  $1  Backend base URL (default: https://nuclear-joke-footwear-optimum.trycloudflare.com)
+  $2  Frontend URL (default: https://nuclear-joke-footwear-optimum.trycloudflare.com)
 
 Options:
   --backend-url <url>   override the backend base URL

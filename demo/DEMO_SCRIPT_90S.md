@@ -10,19 +10,19 @@
 
 | Surface | URL |
 | --- | --- |
-| **Frontend dashboard (Vercel)** | https://mercury-avax-samers-projects-e0e34ea8.vercel.app |
-| **Backend API (Render)** | https://mercury-backend-hi2t.onrender.com |
-| Backend health | https://mercury-backend-hi2t.onrender.com/health |
-| Backend status | https://mercury-backend-hi2t.onrender.com/api/status |
-| Agent roster | https://mercury-backend-hi2t.onrender.com/api/agents |
-| Missions API | https://mercury-backend-hi2t.onrender.com/api/missions |
-| Aggregate ledger | https://mercury-backend-hi2t.onrender.com/api/ledger |
-| Live event stream (WebSocket) | wss://mercury-backend-hi2t.onrender.com/ws |
+| **Frontend (unified live deployment)** | https://nuclear-joke-footwear-optimum.trycloudflare.com/app |
+| **Backend API (unified live deployment)** | https://nuclear-joke-footwear-optimum.trycloudflare.com |
+| Backend health | https://nuclear-joke-footwear-optimum.trycloudflare.com/health |
+| Backend status | https://nuclear-joke-footwear-optimum.trycloudflare.com/api/status |
+| Agent roster | https://nuclear-joke-footwear-optimum.trycloudflare.com/api/agents |
+| Missions API | https://nuclear-joke-footwear-optimum.trycloudflare.com/api/missions |
+| Aggregate ledger | https://nuclear-joke-footwear-optimum.trycloudflare.com/api/ledger |
+| Live event stream (WebSocket) | wss://nuclear-joke-footwear-optimum.trycloudflare.com/ws |
 | Fuji JSON-RPC | https://api.avax-test.network/ext/bc/C/rpc |
 | Snowtrace explorer | https://testnet.snowtrace.io |
 | Repository | https://github.com/Samer-Gassouma/avaxcrew |
 
-The Vercel frontend is wired to the Render backend URL above.
+The frontend is wired to the unified backend URL above.
 
 ---
 
@@ -55,10 +55,10 @@ Public agent wallets used in the demo:
 
 Do this **2 minutes before** the timer starts.
 
-1. **Warm the Render backend** (free instances can cold-start):
+1. **Warm the backend** (free instances can cold-start):
 
    ```bash
-   curl -sS https://mercury-backend-hi2t.onrender.com/health | jq
+   curl -sS https://nuclear-joke-footwear-optimum.trycloudflare.com/health | jq
    ```
 
    Expect `"ok": true`, `"chain_id": 43113`, `"forgeAvailable": true`, and a Fuji `blockNumber`.
@@ -66,15 +66,15 @@ Do this **2 minutes before** the timer starts.
 2. **Check the live status payload:**
 
    ```bash
-   curl -sS https://mercury-backend-hi2t.onrender.com/api/status | jq
+   curl -sS https://nuclear-joke-footwear-optimum.trycloudflare.com/api/status | jq
    ```
 
    Confirm `"network": "Fuji"`, `"chainId": 43113`, and the registry/escrow addresses match the table above.
 
-   > **Live-mode note:** mission execution is fully on-chain when Render runs with `MERCURY_LIVE_PAYMENTS=1`, funded role wallets, contract addresses, and `MERCURY_PAYMENT_TOKEN` set. If `/api/status` returns `"engineMode": "simulated"`, the same mission flow and real `forge test` verification still run, but ledger rows are marked `Simulated` instead of carrying Fuji tx hashes. Enable live mode before judging if you want clickable transaction hashes in the ledger.
+   > **Live-mode note:** mission execution is fully on-chain when the backend runs with `MERCURY_LIVE_PAYMENTS=1`, funded role wallets, contract addresses, and `MERCURY_PAYMENT_TOKEN` set. If `/api/status` returns `"engineMode": "simulated"`, the same mission flow and real `forge test` verification still run, but ledger rows are marked `Simulated` instead of carrying Fuji tx hashes. Enable live mode before judging if you want clickable transaction hashes in the ledger.
 
 3. **Open these three browser tabs:**
-   - Tab 1: https://mercury-avax-samers-projects-e0e34ea8.vercel.app
+   - Tab 1: https://nuclear-joke-footwear-optimum.trycloudflare.com/app
    - Tab 2: https://testnet.snowtrace.io/address/0xa40Eba23edafa19122d79A25C8b655D82d3AFA33
    - Tab 3: https://testnet.snowtrace.io/address/0xA1dB47907A7266a35dDae48f6d9d3095e75A18b6
 
@@ -120,7 +120,7 @@ Keep one eye on the clock. The timings below add up to exactly **1:30**.
 
 This is the killer demo. The invariant test is the proof; the patch is accepted only if the EVM agrees.
 
-1. **Open the live dashboard:** https://mercury-avax-samers-projects-e0e34ea8.vercel.app  
+1. **Open the live dashboard:** https://nuclear-joke-footwear-optimum.trycloudflare.com/app  
    Confirm the top bar reads **Avalanche Fuji (43113)**, **Foundry Ready**, and **Online · WebSocket live**.
 
 2. **Select Mode A:** click **`A Contract audit`** in `Mission launcher` and click the quick preset **`AccessVault`**.  
@@ -213,10 +213,10 @@ Mode B uses the same escrow, proposal, verification, reputation, and settlement 
 
 ## 7. Terminal / API fallback and judge verification
 
-Use these exact commands against the live Render backend if a judge asks to see the raw data or if the UI needs a fallback.
+Use these exact commands against the live backend if a judge asks to see the raw data or if the UI needs a fallback.
 
 ```bash
-API=https://mercury-backend-hi2t.onrender.com
+API=https://nuclear-joke-footwear-optimum.trycloudflare.com
 
 # Health + Fuji status
 curl -sS "$API/health" | jq
@@ -282,18 +282,18 @@ cast call 0xa40Eba23edafa19122d79A25C8b655D82d3AFA33 "escrowBalance()(uint256)" 
 
 ## 8. Contingency notes (keep the 90 seconds intact)
 
-- **Render is cold / dashboard says `Waking backend...`:** do not start the timer yet. Hit `/health` in Tab 3, wait for `Online`, then go.
+- **Backend is cold / dashboard says `Waking backend...`:** do not start the timer yet. Hit `/health` in Tab 3, wait for `Online`, then go.
 - **`Foundry log` takes a few extra seconds:** keep narrating the two invariants (`setTreasury` and `sweep`). Do not click Launch again. If you are truly out of time, shorten Mode B to the quick preset **`B · Yield matrix`** and go straight to the ledger.
 - **`401 Payment authorization required`:** the launcher shows the `Payment token` field. Enter the token privately; then click `Launch Mission`.
 - **A mission ends in `error`:** say plainly “The mission reports an error instead of paying for bad work; funds stay in escrow.” Relaunch once. The recovery behavior is part of the protocol.
-- **A ledger row says `Simulated` instead of a tx link:** the hosted backend is running in simulated engine mode (see `/api/status` `engineMode`). The Foundry proof and mission flow are still real; show the Snowtrace contract tabs for live Fuji deployment proof. Enable live mode on Render before judging to get clickable tx hashes.
+- **A ledger row says `Simulated` instead of a tx link:** the hosted backend is running in simulated engine mode (see `/api/status` `engineMode`). The Foundry proof and mission flow are still real; show the Snowtrace contract tabs for live Fuji deployment proof. Enable live mode on the backend before judging to get clickable tx hashes.
 - **Never show** private keys, `backend/.env`, wallet secret material, or the payment token.
 
 ---
 
 ## 9. Final checklist
 
-- [ ] Render `/health` returns `ok: true`, chain `43113`, `forgeAvailable: true`
+- [ ] Backend `/health` returns `ok: true`, chain `43113`, `forgeAvailable: true`
 - [ ] Dashboard shows `Avalanche Fuji (43113)`, `Foundry Ready`, `WebSocket live`
 - [ ] Snowtrace tabs open for `MercuryRegistry` and `MercuryEscrow`
 - [ ] Mode A preset `AccessVault` selected (`0.5 AVAX`)

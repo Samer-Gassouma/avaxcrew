@@ -9,7 +9,7 @@
 [![Rust](https://img.shields.io/badge/Rust-102%20tests-orange?style=for-the-badge&logo=rust&logoColor=white)](backend/)
 [![E2E](https://img.shields.io/badge/Live%20E2E-63%2F63-blue?style=for-the-badge)](scripts/)
 
-**Live links:** [Frontend](https://nuclear-joke-footwear-optimum.trycloudflare.com) · [Backend API & Health](https://nuclear-joke-footwear-optimum.trycloudflare.com/health) · [OpenAPI](https://nuclear-joke-footwear-optimum.trycloudflare.com/api/openapi.json) · [Metrics](https://nuclear-joke-footwear-optimum.trycloudflare.com/api/metrics) · [Render backup](https://mercury-backend-hi2t.onrender.com) · [Demo Video](https://github.com/Samer-Gassouma/avaxcrew/releases/download/v1.0-demo/mercury_demo_v2.mp4)
+**Live links:** [Frontend](https://nuclear-joke-footwear-optimum.trycloudflare.com) · [Backend API & Health](https://nuclear-joke-footwear-optimum.trycloudflare.com/health) · [OpenAPI](https://nuclear-joke-footwear-optimum.trycloudflare.com/api/openapi.json) · [Metrics](https://nuclear-joke-footwear-optimum.trycloudflare.com/api/metrics) · [Live App](https://nuclear-joke-footwear-optimum.trycloudflare.com/app) · [Demo Video](https://github.com/Samer-Gassouma/avaxcrew/releases/download/v1.0-demo/mercury_demo_v2.mp4)
 
 ---
 
