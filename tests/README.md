@@ -10,11 +10,6 @@ tests/
 ├── run_all.sh             # Main test runner (executes all suites)
 ├── E2E_CHECKLIST.md       # End-to-end verification checklist
 ├── QA_REPORT.md           # QA report template
-├── backend/               # Backend API & WebSocket tests (pytest)
-│   ├── conftest.py        # Pytest fixtures
-│   ├── requirements.txt   # Python dependencies
-│   ├── test_api_schema.py # REST API schema verification
-│   └── test_websocket.py  # WebSocket protocol verification
 ├── frontend/              # Frontend smoke tests (Playwright)
 │   ├── package.json       # Node dependencies
 │   ├── playwright.config.ts
@@ -31,9 +26,7 @@ tests/
 ### Prerequisites
 
 - **Foundry** (`forge`, `cast`) for contract tests
-- **Python 3.11+** with `pytest`, `pytest-asyncio`, `httpx`, `websockets` for backend tests
 - **Node.js 20+** with `playwright` for frontend tests
-- **Backend** running on `http://localhost:8787` (for API/WS tests)
 - **Frontend** running on `http://localhost:3000` (for frontend tests)
 
 ### Run All Tests
@@ -51,19 +44,6 @@ This runs all suites sequentially and exits with non-zero code if any suite fail
 ```bash
 cd tests/contracts
 forge test --fuzz-runs 1000 --invariant-runs 1000 --invariant-depth 50 -vv
-```
-
-#### Backend API
-```bash
-cd tests/backend
-pip install -r requirements.txt
-pytest test_api_schema.py -v
-```
-
-#### Backend WebSocket
-```bash
-cd tests/backend
-pytest test_websocket.py -v
 ```
 
 #### Frontend
@@ -84,8 +64,6 @@ cd ../../contracts
 
 | Variable | Default | Description |
 |----------|---------|-------------|
-| `MERCURY_API_BASE` | `http://localhost:8787` | Backend REST API base URL |
-| `MERCURY_WS_BASE` | `ws://localhost:8787` | Backend WebSocket base URL |
 | `FRONTEND_URL` | `http://localhost:3000` | Frontend URL for Playwright |
 | `API_URL` | `http://localhost:8787` | Backend API URL for frontend tests |
 
@@ -109,28 +87,7 @@ Located in `tests/contracts/test/MercuryFuzz.t.sol`. A separate Foundry project 
 - Only assigned verifier can settle submitted tasks
 - Retry semantics: failure reopens while retryCount < maxRetries
 
-### 2. Backend API Schema Tests
-Located in `tests/backend/test_api_schema.py`. Validates every REST endpoint against CONTEXT.md section 5 and shared/types.ts.
-
-**Coverage:**
-- Response shape validation for all endpoints
-- Required fields, types, enums
-- Sorting (agents by reputation desc)
-- Error format: `{error: {code, message}}`
-- CORS headers for localhost:3000
-
-### 3. Backend WebSocket Tests
-Located in `tests/backend/test_websocket.py`. Validates WebSocket protocol per CONTEXT.md.
-
-**Coverage:**
-- Snapshot first message with mission + events
-- MercuryEvent sequence strictly increasing
-- Onchain events include chain.txHash, snowtraceUrl
-- Done event after terminal (mission.completed/mission.error)
-- Event types match CONTEXT.md enum
-- MercuryEvent structure validation
-
-### 4. Frontend Build & Route Smoke Tests
+### 2. Frontend Build & Route Smoke Tests
 Located in `tests/frontend/tests/build-and-routes.spec.ts`. Playwright tests.
 
 **Coverage:**
@@ -142,10 +99,10 @@ Located in `tests/frontend/tests/build-and-routes.spec.ts`. Playwright tests.
 - API connectivity from frontend context
 - Snowtrace link presence
 
-### 5. End-to-End Verification Checklist
+### 3. End-to-End Verification Checklist
 Located in `tests/E2E_CHECKLIST.md`. Manual verification checklist for complete Mode A and Mode B flows.
 
-### 6. QA Report Template
+### 4. QA Report Template
 Located in `tests/QA_REPORT.md`. Template for documenting test results, defects, and sign-off.
 
 ## CI Integration
@@ -161,9 +118,6 @@ Add to your CI pipeline:
 
 ## Writing New Tests
 
-### Backend (pytest)
-Add test classes to `test_api_schema.py` or `test_websocket.py`. Use fixtures from `conftest.py`.
-
 ### Frontend (Playwright)
 Add `.spec.ts` files to `tests/frontend/tests/`.
 
@@ -171,13 +125,6 @@ Add `.spec.ts` files to `tests/frontend/tests/`.
 Add `.t.sol` files to `tests/contracts/test/`. Import from `"../../../contracts/src/..."`.
 
 ## Troubleshooting
-
-### Backend not running
-```bash
-# Start backend from repo root
-cd ../backend
-npm run dev  # or: tsx src/index.ts
-```
 
 ### Frontend not running
 ```bash

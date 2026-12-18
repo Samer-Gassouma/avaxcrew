@@ -154,7 +154,7 @@ flowchart TD
 | **Backend** | Rust + Alloy + Axum | `ChainEngine` drives every Fuji tx; typed REST + WebSocket |
 | **Verifier** | Foundry in temp project | Real `forge test` execution per verification task |
 | **Frontend** | Next.js 15, React 19, Tailwind | Mission-control: live feed, Snowtrace ledger, reputation board |
-| **Testing** | pytest (API/WS), Playwright (smoke) | `tests/run_all.sh` → all green |
+| **Testing** | Foundry (fuzz/invariant), Playwright (smoke) | `tests/run_all.sh` → all green |
 
 ---
 
