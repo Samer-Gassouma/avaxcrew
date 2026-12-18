@@ -112,7 +112,7 @@ contract MercuryProtocolTest is Test {
 
     // ------------------------------------------------------------ registry
 
-    function test_AgentRegistrationAndDiscovery() public {
+    function test_AgentRegistrationAndDiscovery() public view {
         MercuryRegistry.Agent memory a = registry.getAgent(researcher);
         assertEq(a.agentAddress, researcher);
         assertEq(a.name, "Auditor / Researcher");

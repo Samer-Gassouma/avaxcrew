@@ -166,6 +166,9 @@ pub fn hex_encode(bytes: &[u8]) -> String {
 /// Decode a 0x-prefixed hex string.
 pub fn hex_decode(s: &str) -> Result<Vec<u8>, ChainError> {
     let s = s.strip_prefix("0x").unwrap_or(s);
+    if !s.is_ascii() {
+        return Err(ChainError::Decode("non-ASCII hex".into()));
+    }
     if s.len() % 2 != 0 {
         return Err(ChainError::Decode(format!("odd-length hex: {s}")));
     }
@@ -401,12 +404,12 @@ pub fn encode_call(signature: &str, args: &[AbiArg]) -> Result<Vec<u8>, ChainErr
 
 fn decode_word(data: &str, word_idx: usize) -> Result<[u8; 32], ChainError> {
     let raw = hex_decode(data)?;
-    let start = word_idx * 32;
-    if raw.len() < start + 32 {
+    if word_idx >= raw.len() / 32 {
         return Err(ChainError::Decode(format!(
             "calldata too short for word {word_idx}"
         )));
     }
+    let start = word_idx * 32;
     let mut w = [0u8; 32];
     w.copy_from_slice(&raw[start..start + 32]);
     Ok(w)
@@ -444,7 +447,7 @@ pub fn decode_bytes32(data: &str, word_idx: usize) -> Result<String, ChainError>
 pub fn decode_string(data: &str, word_idx: usize) -> Result<String, ChainError> {
     let offset = decode_uint(data, word_idx)? as usize;
     let raw = hex_decode(data)?;
-    if raw.len() < offset + 32 {
+    if raw.len() < offset.saturating_add(32) {
         return Err(ChainError::Decode("string offset out of range".into()));
     }
     let mut len_bytes = [0u8; 32];
@@ -454,7 +457,7 @@ pub fn decode_string(data: &str, word_idx: usize) -> Result<String, ChainError> 
         len = (len << 8) | b as u128;
     }
     let start = offset + 32;
-    if raw.len() < start + len as usize {
+    if raw.len() < start.saturating_add(len as usize) {
         return Err(ChainError::Decode("string data truncated".into()));
     }
     Ok(String::from_utf8_lossy(&raw[start..start + len as usize]).into_owned())
@@ -1081,7 +1084,9 @@ impl ChainClient for SimulatedChain {
         let buyer = self.buyer.clone();
         let state = self.state.clone();
         Box::pin(async move {
-            let mut state = state.lock().unwrap();
+            let mut state = state
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
             if budget_wei == 0 {
                 return Err(err("ZeroBudget"));
             }
@@ -1119,7 +1124,9 @@ impl ChainClient for SimulatedChain {
         let buyer = self.buyer.clone();
         let state = self.state.clone();
         Box::pin(async move {
-            let mut state = state.lock().unwrap();
+            let mut state = state
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
             let mission = state
                 .missions
                 .get_mut(&mission_id)
@@ -1163,7 +1170,9 @@ impl ChainClient for SimulatedChain {
         let agent = agent.to_string();
         let state = self.state.clone();
         Box::pin(async move {
-            let mut state = state.lock().unwrap();
+            let mut state = state
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
             let task = state
                 .tasks
                 .get_mut(&task_id)
@@ -1206,7 +1215,9 @@ impl ChainClient for SimulatedChain {
         let buyer = self.buyer.clone();
         let state = self.state.clone();
         Box::pin(async move {
-            let mut state = state.lock().unwrap();
+            let mut state = state
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
             {
                 let proposal = state
                     .proposals
@@ -1246,11 +1257,17 @@ impl ChainClient for SimulatedChain {
                     return Err(err("InsufficientMissionBudget"));
                 }
                 mission.reserved_wei += price;
-                let task = state.tasks.get_mut(&task_id).unwrap();
+                let task = state
+                    .tasks
+                    .get_mut(&task_id)
+                    .ok_or_else(|| err("TaskNotFound"))?;
                 task.status = TaskStatus::Assigned;
                 task.specialist = Some(agent);
                 task.price_wei = Some(price);
-                let proposal = state.proposals.get_mut(&proposal_id).unwrap();
+                let proposal = state
+                    .proposals
+                    .get_mut(&proposal_id)
+                    .ok_or_else(|| err("ProposalNotFound"))?;
                 proposal.accepted = true;
             }
             let mut receipt = Self::fake_tx(&mut state, "acceptProposal");
@@ -1271,7 +1288,9 @@ impl ChainClient for SimulatedChain {
         let specialist = specialist.to_string();
         let state = self.state.clone();
         Box::pin(async move {
-            let mut state = state.lock().unwrap();
+            let mut state = state
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
             let task = state
                 .tasks
                 .get_mut(&task_id)
@@ -1306,7 +1325,9 @@ impl ChainClient for SimulatedChain {
         let verifier = self.verifier.clone();
         let state = self.state.clone();
         Box::pin(async move {
-            let mut state = state.lock().unwrap();
+            let mut state = state
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
             {
                 let task = state
                     .tasks
@@ -1358,7 +1379,9 @@ impl ChainClient for SimulatedChain {
         let buyer = self.buyer.clone();
         let state = self.state.clone();
         Box::pin(async move {
-            let mut state = state.lock().unwrap();
+            let mut state = state
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
             let buyer_ok = {
                 let mission = state
                     .missions
@@ -1384,7 +1407,10 @@ impl ChainClient for SimulatedChain {
                 return Err(err("TasksStillOpen"));
             }
             let available = {
-                let mission = state.missions.get_mut(&mission_id).unwrap();
+                let mission = state
+                    .missions
+                    .get_mut(&mission_id)
+                    .ok_or_else(|| err("MissionNotFound"))?;
                 let available = mission.budget_wei.saturating_sub(
                     mission.reserved_wei + mission.spent_wei + mission.refunded_wei,
                 );
@@ -1404,7 +1430,9 @@ impl ChainClient for SimulatedChain {
     fn get_agents(&self) -> BoxFut<Result<Vec<AgentInfo>, ChainError>> {
         let state = self.state.clone();
         Box::pin(async move {
-            let state = state.lock().unwrap();
+            let state = state
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
             Ok(state.agents.clone())
         })
     }
@@ -1413,7 +1441,9 @@ impl ChainClient for SimulatedChain {
         let address = address.to_string();
         let state = self.state.clone();
         Box::pin(async move {
-            let state = state.lock().unwrap();
+            let state = state
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
             Ok(state
                 .agents
                 .iter()
@@ -1425,7 +1455,9 @@ impl ChainClient for SimulatedChain {
     fn get_task(&self, task_id: u64) -> BoxFut<Result<Option<TaskView>, ChainError>> {
         let state = self.state.clone();
         Box::pin(async move {
-            let state = state.lock().unwrap();
+            let state = state
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
             Ok(state.tasks.get(&task_id).map(|t| TaskView {
                 task_id,
                 mission_id: t.mission_id,
@@ -1444,7 +1476,9 @@ impl ChainClient for SimulatedChain {
     fn get_mission(&self, mission_id: u64) -> BoxFut<Result<Option<MissionView>, ChainError>> {
         let state = self.state.clone();
         Box::pin(async move {
-            let state = state.lock().unwrap();
+            let state = state
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
             Ok(state.missions.get(&mission_id).map(|m| MissionView {
                 mission_id,
                 buyer: m.buyer.clone(),
@@ -2334,7 +2368,8 @@ with automatic settlement.
 "#;
 
 fn custom_target<'a>(target: &'a str, user: &'a str) -> (&'a str, &'a str) {
-    let source = user.split_once("```solidity\n")
+    let source = user
+        .split_once("```solidity\n")
         .and_then(|(_, body)| body.split_once("\n```"))
         .map(|(source, _)| source)
         .unwrap_or_default();
@@ -2592,13 +2627,19 @@ pub struct VecSink {
 
 impl VecSink {
     pub fn events(&self) -> Vec<MissionEvent> {
-        self.events.lock().unwrap().clone()
+        self.events
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clone()
     }
 }
 
 impl EventSink for VecSink {
     fn emit(&self, event: MissionEvent) {
-        self.events.lock().unwrap().push(event);
+        self.events
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .push(event);
     }
 }
 
@@ -2623,13 +2664,16 @@ impl BroadcastSink {
     }
 
     pub fn history(&self) -> Vec<MissionEvent> {
-        self.history.lock().unwrap().clone()
+        self.history
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clone()
     }
 
     pub fn history_after(&self, seq: u64) -> Vec<MissionEvent> {
         self.history
             .lock()
-            .unwrap()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
             .iter()
             .filter(|e| e.seq > seq)
             .cloned()
@@ -2639,7 +2683,10 @@ impl BroadcastSink {
 
 impl EventSink for BroadcastSink {
     fn emit(&self, event: MissionEvent) {
-        self.history.lock().unwrap().push(event.clone());
+        self.history
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .push(event.clone());
         let _ = self.tx.send(event);
     }
 }
@@ -5325,4 +5372,12 @@ mod tests {
         };
         assert!(orch.run(req).await.is_err());
     }
+}
+
+#[test]
+fn malformed_rpc_data_returns_errors() {
+    assert!(hex_decode("0xaéb").is_err());
+    assert!(decode_word("", usize::MAX).is_err());
+    assert!(decode_string(&"ff".repeat(32), 0).is_err());
+    assert!(decode_string(&format!("{:064x}{}", 32, "ff".repeat(32)), 0).is_err());
 }

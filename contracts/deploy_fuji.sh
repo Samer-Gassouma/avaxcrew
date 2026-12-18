@@ -9,6 +9,12 @@
 # The buyer wallet needs Fuji AVAX first (https://go.team1.network/faucet).
 set -euo pipefail
 
+case "$#:${1:-}" in
+  0:|1:--simulate) ;;
+  *) echo "Usage: $0 [--simulate]" >&2; exit 2 ;;
+esac
+umask 077
+
 cd "$(dirname "$0")"
 ENV_FILE="../backend/.env"
 if [[ ! -f "$ENV_FILE" ]]; then
@@ -28,8 +34,9 @@ if [[ "${1:-}" == "--simulate" ]]; then
   BROADCAST=""
 fi
 
-echo "Deploying MERCURY to Fuji via $FUJI_RPC_URL"
+echo "Deploying MERCURY to Fuji"
 "$FORGE" script script/DeployMercury.s.sol:DeployMercury \
+  --chain 43113 \
   --rpc-url "$FUJI_RPC_URL" \
   $BROADCAST \
   -vvv | tee deploy_fuji.log

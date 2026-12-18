@@ -988,7 +988,7 @@ fn truncate(s: &str, max: usize) -> String {
     if s.len() <= max {
         s.to_string()
     } else {
-        format!("{}...", &s[..max])
+        format!("{}...", &s[..s.floor_char_boundary(max)])
     }
 }
 
@@ -1806,4 +1806,9 @@ contract FunctionalTest {
             .iter()
             .any(|c| c.name == "invariant_holds_on_patched" && !c.passed));
     }
+}
+
+#[test]
+fn truncation_preserves_utf8_boundaries() {
+    assert_eq!(truncate("aéb", 2), "a...");
 }

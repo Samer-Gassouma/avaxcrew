@@ -6,13 +6,13 @@ use crate::{
     util::snowtrace_address_url,
 };
 use axum::{
-    Json, Router,
-    extract::{Path, State, WebSocketUpgrade, ws::Message},
-    http::{HeaderValue, Method, StatusCode, header, request::Parts as RequestParts},
+    extract::{ws::Message, Path, State, WebSocketUpgrade},
+    http::{header, request::Parts as RequestParts, HeaderValue, Method, StatusCode},
     response::IntoResponse,
     routing::get,
+    Json, Router,
 };
-use serde_json::{Value, json};
+use serde_json::{json, Value};
 use std::{
     collections::BTreeMap,
     sync::{Arc, Mutex},
@@ -64,7 +64,12 @@ struct Missions {
 }
 impl engine::EventSink for Missions {
     fn emit(&self, e: engine::MissionEvent) {
-        if let Some(record) = self.records.lock().unwrap().get_mut(&e.mission_id) {
+        if let Some(record) = self
+            .records
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .get_mut(&e.mission_id)
+        {
             record.events.push(e.clone());
         }
         let _ = self.bus.send(e);
@@ -133,7 +138,11 @@ impl App {
         let plan = BuyerAgent::offline().decompose_mission(&r)?;
         let req: engine::CreateMissionRequest =
             serde_json::from_value(json!(r)).map_err(|e| e.to_string())?;
-        let mut records = self.missions.records.lock().unwrap();
+        let mut records = self
+            .missions
+            .records
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         let id = format!("m_{:02}", records.len() + 1);
         let view = json!({"id":id,"mode":r.mode,"title":plan.title,"prompt":r.prompt,"budgetAvax":r.budget_avax,"targetId":r.target_id,"phase":"created","status":"created","tasks":[],"ledger":[],"deliverables":[]});
         records.insert(
@@ -147,7 +156,11 @@ impl App {
         Ok(id)
     }
     fn claim(&self, id: &str) -> Option<Option<engine::CreateMissionRequest>> {
-        let mut records = self.missions.records.lock().unwrap();
+        let mut records = self
+            .missions
+            .records
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         let record = records.get_mut(id)?;
         let req = record.pending.take();
         if req.is_some() {
@@ -156,12 +169,16 @@ impl App {
         }
         Some(req)
     }
-    async fn execute(&self, id: &str, req: engine::CreateMissionRequest) -> Value {
+    async fn execute(&self, id: &str, req: engine::CreateMissionRequest) -> Result<Value, String> {
         // Serialize submissions from shared signing accounts and isolate verification workspaces.
         let _guard = self.execution.lock().await;
         let result = self.engine.run_with_id(id.to_owned(), req).await;
-        let mut records = self.missions.records.lock().unwrap();
-        let record = records.get_mut(id).unwrap();
+        let mut records = self
+            .missions
+            .records
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let record = records.get_mut(id).ok_or("Mission record missing")?;
         match result {
             Ok(m) => {
                 let mut v = json!(m);
@@ -178,12 +195,11 @@ impl App {
                     json!(m.phase)
                 };
                 v["simulated"] = json!(m.ledger.iter().all(|e| e.block_number.is_none()));
-                v["deliverables"] = json!(
-                    m.tasks
-                        .iter()
-                        .flat_map(|t| &t.deliverables)
-                        .collect::<Vec<_>>()
-                );
+                v["deliverables"] = json!(m
+                    .tasks
+                    .iter()
+                    .flat_map(|t| &t.deliverables)
+                    .collect::<Vec<_>>());
                 record.view = v;
             }
             Err(e) => {
@@ -192,14 +208,14 @@ impl App {
                 record.view["error"] = json!(e.to_string());
             }
         }
-        record.snapshot()
+        Ok(record.snapshot())
     }
 }
 pub async fn run(relay: Relayer, r: CreateMissionRequest) -> Result<Value, String> {
     let app = App::new(relay);
     let id = app.create(r)?;
-    let req = app.claim(&id).unwrap().unwrap();
-    Ok(app.execute(&id, req).await)
+    let req = app.claim(&id).flatten().ok_or("Mission unavailable")?;
+    app.execute(&id, req).await
 }
 pub async fn status(r: &Relayer) -> Value {
     let block = r.block_number().await;
@@ -275,7 +291,9 @@ fn start(a: Shared, id: String) -> Result<(StatusCode, Json<Value>), ApiError> {
     let response = json!({"missionId":id,"wsUrl":"/ws"});
     if let Some(req) = a.claim(&id).ok_or_else(unknown)? {
         tokio::spawn(async move {
-            a.execute(&id, req).await;
+            if let Err(error) = a.execute(&id, req).await {
+                eprintln!("{error}");
+            }
         });
     }
     Ok((StatusCode::ACCEPTED, Json(response)))
@@ -319,7 +337,7 @@ async fn missions(State(a): State<Shared>) -> Json<Value> {
         .missions
         .records
         .lock()
-        .unwrap()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
         .values()
         .map(Record::snapshot)
         .collect::<Vec<_>>();
@@ -332,14 +350,20 @@ async fn detail(
     a.missions
         .records
         .lock()
-        .unwrap()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
         .get(&id)
         .map(|r| Json(r.snapshot()))
         .ok_or_else(unknown)
 }
 async fn ledger(State(a): State<Shared>) -> Json<Value> {
     let mut ledger = vec![];
-    for (id, r) in a.missions.records.lock().unwrap().iter() {
+    for (id, r) in a
+        .missions
+        .records
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .iter()
+    {
         for entry in r.view["ledger"].as_array().into_iter().flatten() {
             let mut v = entry.clone();
             v["missionId"] = json!(id);
@@ -376,7 +400,7 @@ mod tests {
     use super::*;
     use crate::config::Config;
     use axum::{
-        body::{Body, to_bytes},
+        body::{to_bytes, Body},
         http::Request,
     };
     use tower::ServiceExt;
@@ -473,9 +497,10 @@ mod tests {
     }
 }
 
-
 fn cors_allows(origin: &HeaderValue, _req: &RequestParts) -> bool {
-    let Ok(raw) = origin.to_str() else { return false };
+    let Ok(raw) = origin.to_str() else {
+        return false;
+    };
     let o = raw.trim_end_matches('/');
     o == "http://localhost:3000"
         || o == "http://127.0.0.1:3000"

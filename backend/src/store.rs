@@ -44,31 +44,53 @@ impl Store {
     }
 
     pub fn insert(&self, mission: Mission) {
-        let mut list = self.missions.write().unwrap();
-        let mut idx = self.by_id.write().unwrap();
+        let mut list = self
+            .missions
+            .write()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let mut idx = self
+            .by_id
+            .write()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         idx.insert(mission.id.clone(), list.len());
         list.push(mission);
     }
 
     pub fn get(&self, id: &str) -> Option<Mission> {
-        let i = *self.by_id.read().unwrap().get(id)?;
-        let list = self.missions.read().unwrap();
+        let i = *self
+            .by_id
+            .read()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .get(id)?;
+        let list = self
+            .missions
+            .read()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         list.get(i).cloned()
     }
 
     /// Missions, newest first.
     pub fn list(&self) -> Vec<Mission> {
-        let list = self.missions.read().unwrap();
+        let list = self
+            .missions
+            .read()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         list.iter().rev().cloned().collect()
     }
 
     /// Runs `f` over the mission, then bumps `updatedAt` and persists.
     pub fn update(&self, id: &str, f: impl FnOnce(&mut Mission)) -> Option<Mission> {
         let idx = {
-            let idx = self.by_id.read().unwrap();
+            let idx = self
+                .by_id
+                .read()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
             idx.get(id).copied()?
         };
-        let mut list = self.missions.write().unwrap();
+        let mut list = self
+            .missions
+            .write()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         let mission = list.get_mut(idx)?;
         f(mission);
         mission.updated_at = now_iso();
@@ -162,12 +184,8 @@ impl Store {
 
     /// Events with seq greater than `after`.
     pub fn events_after(&self, id: &str, after: u64) -> Option<Vec<MercuryEvent>> {
-        self.get(id).map(|m| {
-            m.events
-                .into_iter()
-                .filter(|e| e.seq > after)
-                .collect()
-        })
+        self.get(id)
+            .map(|m| m.events.into_iter().filter(|e| e.seq > after).collect())
     }
 
     pub fn find_task(&self, mission: &Mission, task_id: u64) -> Option<TaskInfo> {
