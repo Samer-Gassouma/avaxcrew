@@ -48,10 +48,12 @@ other agents, execute real work, prove that it was completed, and settle payment
 avaxcrew/
 ├── CONTEXT.md            canonical context (this file)
 ├── ORCH_LOG.md           cold-handoff orchestrator log, current state, issue links
-├── TASKS.md              parallel agent prompts (Track 1..4)
-├── README.md             project readme (Track 4 updates it)
+├── TASKS.md              parallel agent prompts (Track 1..4; Track 1 still says FastAPI — superseded)
+├── README.md             judge-ready project readme (Track 4)
 ├── SPEC.md               original AvaxCrew scaffold spec (superseded by CONTEXT.md)
-├── shared/types.ts       TypeScript types shared by backend and frontend
+├── shared/
+│   ├── types.ts          TypeScript types shared by backend and frontend
+│   └── api-schema.json   OpenAPI 3.1 REST/WS contract + ABI requirements
 ├── contracts/            Foundry project
 │   ├── foundry.toml      solc 0.8.24, rpc alias `fuji`
 │   ├── src/MercuryRegistry.sol
@@ -61,10 +63,19 @@ avaxcrew/
 │   ├── script/DeployMercury.s.sol
 │   ├── deploy_fuji.sh
 │   └── lib/forge-std/
-├── backend/              Track 1 (skeleton today; backend/.env is gitignored)
-├── frontend/             Track 2 (skeleton today)
-├── demo/                 Track 4 (to be created)
-└── scripts/              Track 4 (to be created)
+├── backend/              Rust crate `mercury` (axum + tokio + alloy); backend/.env is gitignored
+│   ├── Cargo.toml / Cargo.lock
+│   ├── Dockerfile        rust release build -> debian-slim runtime + forge
+│   ├── .env.example      (stale scaffold, rewrite pending)
+│   └── src/              api.rs chain.rs config.rs events.rs relayer.rs store.rs types.rs util.rs main.rs lib.rs
+├── frontend/             Next.js 15 dashboard (App Router, single page: app/page.tsx)
+│   ├── Dockerfile        node:22-alpine, standalone output
+│   └── package.json
+├── demo/                 presets, audit targets, sample deliverables (Track 4)
+├── scripts/              deploy_fuji.sh check_balances.sh start_all.sh run_e2e_demo.sh check_integration.sh
+├── tests/                QA suite: fuzz/invariant, pytest API/WS, Playwright, E2E checklist
+├── docker-compose.yml    backend :8000 + frontend :3000
+└── .github/workflows/ci.yml  forge + cargo + next build + GHCR images
 ```
 
 ## 3. Network configuration
@@ -88,8 +99,16 @@ avaxcrew/
 | Specialist 2: Developer / Patcher | `DEVELOPER_PRIVATE_KEY`, `DEVELOPER_ADDRESS` | `0xa8bD2c41098C949d8D2508e4CeeB23dF1409A9c7` |
 | Independent Verifier | `VERIFIER_PRIVATE_KEY`, `VERIFIER_ADDRESS` | `0x375D6b9161C1Cd82129d2AE989a162E4B7084809` |
 
-Other `backend/.env` keys: `FUJI_RPC_URL`, `CHAIN_ID`, `DEEPSEEK_API_KEY`, `OPENAI_API_KEY`,
-`MERCURY_REGISTRY_ADDRESS`, `MERCURY_ESCROW_ADDRESS`, `ACCESS_CONTROL_VAULT_ADDRESS`, `ACCOUNTING_POOL_ADDRESS`.
+Other `backend/.env` keys (all optional, read by `backend/src/config.rs`): `FUJI_RPC_URL` (default
+`https://api.avax-test.network/ext/bc/C/rpc`), `CHAIN_ID` (default `43113`), `MERCURY_PORT` (backend port,
+default `8000`), `CORS_ORIGIN` (default `http://localhost:3000`), `MERCURY_REGISTRY_ADDRESS`,
+`MERCURY_ESCROW_ADDRESS`, `MERCURY_FORCE_SIMULATED` (`1`/`true` forces the simulated ledger),
+`LLM_PROVIDER` (`auto` | `deepseek` | `openai` | `none`; `auto` prefers the DeepSeek key, then OpenAI, else a
+deterministic fallback), `DEEPSEEK_API_KEY` / `DEEPSEEK_MODEL` (default `deepseek-chat`), `OPENAI_API_KEY` /
+`OPENAI_MODEL` (default `gpt-4o-mini`), `FORGE_PATH` / `FORGE_STD_PATH` (Foundry overrides),
+`MISSION_DEADLINE_MINUTES` (default 60), `MERCURY_BID_DELAY_MS` (default 250). The role `*_ADDRESS` keys default
+to the four public addresses above, so the marketplace runs with no `.env` at all.
+(`ACCESS_CONTROL_VAULT_ADDRESS` and `ACCOUNTING_POOL_ADDRESS` are only used by the deploy/demo tooling.)
 
 ## 4. Smart contracts
 
@@ -208,8 +227,15 @@ ABIs for backend/frontend: `contracts/out/MercuryRegistry.sol/MercuryRegistry.js
 
 ## 5. Backend API contract (Track 1 implements, Track 2 consumes, Track 3 tests)
 
-Backend: Python 3, FastAPI, WebSockets, `web3.py`, Foundry CLI. Default port `8787`. JSON everywhere.
-Amounts in AVAX are decimal strings. Types: `shared/types.ts`.
+Backend: Rust crate `mercury` — **axum 0.8 + tokio + alloy 1** server binary, chain client and event bus.
+Binds `127.0.0.1` on `MERCURY_PORT` (default **`8000`**). JSON everywhere.
+Amounts in AVAX are decimal strings. Types: `shared/types.ts`; machine-readable schema: `shared/api-schema.json`.
+
+**Implementation status (merged):** only `GET /api/status` is wired today — `{ "ok", "chainId", "blockNumber" }`
+with `ok: false` / `blockNumber: null` when the chain is unreachable or `MERCURY_FORCE_SIMULATED` is set. The
+rest of this section is the **target contract** the backend, frontend, tests and demo presets are built against.
+Scripts, QA tests and schema files still reference the earlier FastAPI/Python plan and port `8787`; align them
+as the endpoints land (see ORCH_LOG.md).
 
 ### REST
 
@@ -232,11 +258,11 @@ CORS: allow `http://localhost:3000`.
 
 ### WebSocket
 
-- URL: `ws://localhost:8787/ws/missions/{id}`.
+- URL: `ws://localhost:8000/ws/missions/{id}`.
 - On connect the server sends `{ "event": "snapshot", "data": { "mission": Mission, "events": MercuryEvent[] } }`.
 - Each update: `{ "event": "mercury", "data": MercuryEvent }`.
 - After a terminal event (`mission.completed` or `mission.error`) the server sends `{ "event": "done", "data": { "missionId": string } }` and keeps the socket open for late readers.
-- Optional global feed `ws://localhost:8787/ws/events` streams every `MercuryEvent` of every mission (for the marketplace activity panel).
+- Optional global feed `ws://localhost:8000/ws/events` streams every `MercuryEvent` of every mission (for the marketplace activity panel).
 
 `MercuryEvent`:
 ```json
@@ -297,10 +323,24 @@ Every event caused by an onchain transaction carries `chain`.
 
 | Issue | Track | Folder | Owner |
 | --- | --- | --- | --- |
-| #1 | Contracts: MERCURY Protocol | `contracts/` | foundation (done locally, Fuji deploy pending faucet) |
-| #2 | Backend: orchestrator, Foundry verifier, Fuji web3 engine | `backend/` | Track 1 — DeepSeek |
-| #3 | Frontend: command dashboard, live Snowtrace ledger | `frontend/` | Track 2 — Codex |
-| #4 | QA & Testing | `tests/`, test files inside own track folders | Track 3 — QA agent |
-| #5 | Demo & Docs | `demo/`, `scripts/`, `README.md` | Track 4 — OpenCode |
+| #1 | Contracts: MERCURY Protocol | `contracts/` | merged — 36 tests green; Fuji deploy pending faucet |
+| #2 | Backend: orchestrator, Foundry verifier, Fuji web3 engine | `backend/` | merged Rust core (axum/tokio/alloy); full REST/WS contract pending |
+| #3 | Frontend: command dashboard, live Snowtrace ledger | `frontend/` | merged — Next.js 15 single-page dashboard |
+| #4 | QA & Testing | `tests/` | merged — fuzz/invariant + pytest + Playwright + E2E checklist; not yet runnable against the Rust API |
+| #5 | Demo & Docs | `demo/`, `scripts/`, `README.md` | merged — presets, deliverables, judge README |
 
 Issue URLs are listed in `ORCH_LOG.md`.
+
+## 8. Infrastructure & CI
+
+- `docker-compose.yml` runs the whole stack: backend on `:8000` (env from `backend/.env`) and frontend on
+  `:3000` with `NEXT_PUBLIC_API_URL=http://localhost:8000` baked in at image build time.
+- `backend/Dockerfile` builds the Rust release binary and bundles `forge` (from the Foundry image) on a
+  debian-slim runtime. Known issue: its `ARG BINARY_NAME=mercury-backend` does not match the crate binary
+  `mercury`, so the image build currently fails (fix: `BINARY_NAME=mercury` or a `[[bin]]` rename).
+- `frontend/Dockerfile` builds the Next.js 15 app with standalone output on node:22-alpine.
+- `.github/workflows/ci.yml` (push to `main` + PRs): Foundry tests, backend `cargo test`, frontend build, and —
+  on push to `main` — pushes `ghcr.io/samer-gassouma/avaxcrew-backend` and `avaxcrew-frontend` images
+  (`latest` + sha). Latest run: the three test/build jobs green; the images job red due to the Dockerfile issue.
+- Local run: `cd backend && cargo run` (or `cargo test`); `cd frontend && npm run dev`. Several `scripts/`
+  helpers still assume the old FastAPI backend on port 8787 — align before the Fuji demo run (see ORCH_LOG.md).
