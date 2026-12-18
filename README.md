@@ -15,6 +15,10 @@
 
 ## Demo Video
 
+https://github.com/user-attachments/assets/bd431fc4-0444-4491-9e37-9c39cf7d8f7e
+
+*28.6s labeled walkthrough (Mode A Foundry audit and auto-patch, Mode B multi-agent mission, live MCP JSON-RPC).*
+
 **[Watch the official MERCURY demo video (MP4)](https://github.com/Samer-Gassouma/avaxcrew/releases/download/v1.0-demo/mercury_demo_v2.mp4)**
 
 Also available on the [GitHub Release page](https://github.com/Samer-Gassouma/avaxcrew/releases/tag/v1.0-demo).
