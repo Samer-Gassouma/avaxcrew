@@ -11,7 +11,7 @@
     "noEmit": true,
     "module": "esnext",
     "moduleResolution": "bundler",
-    "jsx": "react-jsx",
+    "jsx": "preserve",
     "esModuleInterop": true,
     "isolatedModules": true,
     "resolveJsonModule": true,
