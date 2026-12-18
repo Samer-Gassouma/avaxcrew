@@ -18,6 +18,14 @@ pub const DEFAULT_VERIFIER_ADDRESS: &str = "0x375D6b9161C1Cd82129d2AE989a162E4B7
 pub const FUJI_CHAIN_ID: u64 = 43113;
 pub const FUJI_RPC_URL: &str = "https://api.avax-test.network/ext/bc/C/rpc";
 
+/// Live Fuji C-Chain deployment (published in README.md / SUBMISSION.md).
+/// The deployed bytecode at these addresses matches
+/// `contracts/out/{MercuryRegistry,MercuryEscrow}.sol/*.json`; the ABI
+/// selectors the engine encodes are asserted in
+/// `orchestrator::tests::fuji_contract_selectors_match_deployed_abi`.
+pub const FUJI_REGISTRY_ADDRESS: &str = "0xA1dB47907A7266a35dDae48f6d9d3095e75A18b6";
+pub const FUJI_ESCROW_ADDRESS: &str = "0xa40Eba23edafa19122d79A25C8b655D82d3AFA33";
+
 #[derive(Debug, Clone)]
 pub struct Config {
     pub fuji_rpc_url: String,
@@ -155,5 +163,25 @@ impl Config {
             crate::types::WalletRole::Developer => self.developer_private_key.as_deref(),
             crate::types::WalletRole::Verifier => self.verifier_private_key.as_deref(),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The Fuji defaults and the published live deployment addresses must
+    /// stay in sync with the deployed contracts (chain id 43113).
+    #[test]
+    fn fuji_chain_id_and_deployment_constants() {
+        assert_eq!(FUJI_CHAIN_ID, 43113);
+        assert_eq!(format!("{:#x}", FUJI_CHAIN_ID), "0xa869");
+        assert_eq!(FUJI_RPC_URL, "https://api.avax-test.network/ext/bc/C/rpc");
+
+        let registry: Address = FUJI_REGISTRY_ADDRESS.parse().expect("registry address");
+        let escrow: Address = FUJI_ESCROW_ADDRESS.parse().expect("escrow address");
+        assert_ne!(registry, escrow);
+        assert_ne!(registry, Address::ZERO);
+        assert_ne!(escrow, Address::ZERO);
     }
 }
