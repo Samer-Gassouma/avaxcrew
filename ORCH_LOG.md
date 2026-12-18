@@ -160,7 +160,7 @@ All endpoints below were verified live on 18 Dec 2026. Both backend deployments 
 
 | Contract | Address | Snowtrace |
 | --- | --- | --- |
-| `MercuryRegistry` | `0xA1dB47907A7266a35tDae48f6d9d3095e75A18b6` | [View](https://testnet.snowtrace.io/address/0xA1dB47907A7266a35tDae48f6d9d3095e75A18b6) |
+| `MercuryRegistry` | `0xA1dB47907A7266a35dDae48f6d9d3095e75A18b6` | [View](https://testnet.snowtrace.io/address/0xA1dB47907A7266a35dDae48f6d9d3095e75A18b6) |
 | `MercuryEscrow` | `0xa40Eba23edafa19122d79A25C8b655D82d3AFA33` | [View](https://testnet.snowtrace.io/address/0xa40Eba23edafa19122d79A25C8b655D82d3AFA33) |
 | `AccessControlVault` (demo) | `0x67D216A7Df3B4f05dD637ca0A484d5AE9B900e37` | [View](https://testnet.snowtrace.io/address/0x67D216A7Df3B4f05dD637ca0A484d5AE9B900e37) |
 | `AccountingPool` (demo) | `0x6555962A703471eDc170a7b4537F4BCb2907c775` | [View](https://testnet.snowtrace.io/address/0x6555962A703471eDc170a7b4537F4BCb2907c775) |
@@ -194,7 +194,7 @@ Then copy the printed `MERCURY_REGISTRY_ADDRESS`, `MERCURY_ESCROW_ADDRESS`, `ACC
 `ACCOUNTING_POOL_ADDRESS` into `backend/.env`. (`scripts/deploy_fuji.sh` is a thin wrapper around the contracts script.)
 
 Deployed addresses (live on Fuji, chain id 43113; also recorded in `backend/.env` and §5b):
-- `MercuryRegistry`: `0xA1dB47907A7266a35tDae48f6d9d3095e75A18b6`
+- `MercuryRegistry`: `0xA1dB47907A7266a35dDae48f6d9d3095e75A18b6`
 - `MercuryEscrow`: `0xa40Eba23edafa19122d79A25C8b655D82d3AFA33`
 - `AccessControlVault`: `0x67D216A7Df3B4f05dD637ca0A484d5AE9B900e37`
 - `AccountingPool`: `0x6555962A703471eDc170a7b4537F4BCb2907c775`
