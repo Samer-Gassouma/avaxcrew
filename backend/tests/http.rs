@@ -3,7 +3,13 @@ use axum::{
     body::{Body, to_bytes},
     http::Request,
 };
-use mercury::{api, config::Config, relayer::Relayer};
+use mercury::{
+    api,
+    config::{
+        Config, DEFAULT_DEVELOPER_ADDRESS, DEFAULT_RESEARCHER_ADDRESS, DEFAULT_VERIFIER_ADDRESS,
+    },
+    relayer::Relayer,
+};
 use serde_json::{Value, json};
 use tokio::time::{Duration, sleep, timeout};
 use tower::ServiceExt;
@@ -28,6 +34,22 @@ async fn call(app: &Router, path: &str, body: Option<Value>) -> Value {
     assert_eq!(response.status(), status);
     serde_json::from_slice(&to_bytes(response.into_body(), 2_000_000).await.unwrap()).unwrap()
 }
+/// Polls mission detail until the mission reaches a terminal state.
+async fn wait_for_settled(app: &Router, id: &str) -> Value {
+    let mission = timeout(Duration::from_secs(5), async {
+        loop {
+            let m = call(app, &format!("/api/missions/{id}"), None).await;
+            if m["status"] == "settled" || m["status"] == "error" {
+                break m;
+            }
+            sleep(Duration::from_millis(5)).await;
+        }
+    })
+    .await
+    .unwrap();
+    assert_eq!(mission["status"], "settled", "mission ended in error: {mission}");
+    mission
+}
 #[tokio::test]
 async fn health() {
     assert_eq!(call(&app(), "/health", None).await["ok"], true)
@@ -41,6 +63,21 @@ async fn agents() {
             .len(),
         3
     )
+}
+#[tokio::test]
+async fn agents_expose_reputation() {
+    let response = call(&app(), "/api/agents", None).await;
+    let agents = response["agents"].as_array().unwrap();
+    let mut scores = vec![];
+    for agent in agents {
+        assert_eq!(agent["active"], true);
+        let score = agent["reputationScore"].as_u64().unwrap();
+        assert!(score <= 1000, "reputationScore within 0..=1000, got {score}");
+        scores.push(score);
+    }
+    let mut sorted = scores.clone();
+    sorted.sort_unstable_by(|a, b| b.cmp(a));
+    assert_eq!(scores, sorted, "agents sorted by reputation desc");
 }
 #[tokio::test]
 async fn settlement_and_ledger() {
