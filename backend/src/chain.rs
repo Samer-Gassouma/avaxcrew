@@ -1,27 +1,6 @@
-//! Chain engine: the backend speaks to `MercuryRegistry` + `MercuryEscrow`
-//! on Avalanche Fuji through two interchangeable implementations of
-//! [`ChainEngine`]:
-//!
-//! * [`LiveEngine`] — alloy provider + per-role signers, real transactions
-//!   against the deployed contracts (used when `MERCURY_ESCROW_ADDRESS` is
-//!   set and the buyer wallet is funded).
-//! * [`SimulatedEngine`] — an in-memory ledger that replicates the exact
-//!   contract state machine and validation rules, used as a clean fallback
-//!   when the contracts are not configured or the wallets are unfunded.
-
-pub mod live;
-pub mod simulated;
-
+use crate::types::{TaskStatus, WalletRole};
 use alloy::primitives::{Address, U256};
 use async_trait::async_trait;
-use std::sync::Arc;
-
-use crate::config::Config;
-use crate::types::{TaskStatus, WalletRole};
-
-pub use live::LiveEngine;
-pub use simulated::SimulatedEngine;
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum EngineMode {
     Live,
@@ -191,8 +170,11 @@ pub trait ChainEngine: Send + Sync {
         proposal_hash: [u8; 32],
     ) -> Result<(u64, TxOutcome), ChainError>;
 
-    async fn accept_proposal(&self, task_id: u64, proposal_id: u64)
-        -> Result<TxOutcome, ChainError>;
+    async fn accept_proposal(
+        &self,
+        task_id: u64,
+        proposal_id: u64,
+    ) -> Result<TxOutcome, ChainError>;
 
     /// `role` is the assigned specialist's wallet.
     async fn submit_deliverable(
@@ -218,56 +200,16 @@ pub trait ChainEngine: Send + Sync {
     async fn task_proposals(&self, task_id: u64) -> Vec<ChainProposal>;
 }
 
-/// Builds the engine for the given configuration:
-/// * live Fuji when registry + escrow addresses are set and the buyer wallet
-///   holds funds;
-/// * simulated ledger otherwise (contracts unconfigured, RPC unreachable, or
-///   buyer unfunded).
-pub async fn detect(config: &Config) -> Arc<dyn ChainEngine> {
+use crate::config::Config;
+use alloy::providers::{Provider, ProviderBuilder};
+
+pub async fn block_number(config: &Config) -> Option<u64> {
     if config.force_simulated {
-        tracing::warn!("MERCURY_FORCE_SIMULATED set: using the simulated ledger");
-        return Arc::new(SimulatedEngine::new(
-            config,
-            "forced by MERCURY_FORCE_SIMULATED",
-        ));
+        return None;
     }
-    match (config.registry_address, config.escrow_address) {
-        (Some(registry), Some(escrow)) => {
-            tracing::info!(
-                "contracts configured (registry={registry}, escrow={escrow}); probing Fuji"
-            );
-            match LiveEngine::connect(config, registry, escrow).await {
-                Ok(engine) => {
-                    let balance = engine.balance_of(config.buyer_address).await;
-                    if balance.is_zero() {
-                        tracing::warn!(
-                            "buyer wallet {:#x} has no Fuji AVAX: falling back to the simulated ledger",
-                            config.buyer_address
-                        );
-                        Arc::new(SimulatedEngine::new(
-                            config,
-                            "buyer wallet unfunded on Fuji",
-                        ))
-                    } else {
-                        tracing::info!(
-                            "live Fuji engine ready (buyer balance: {} AVAX)",
-                            crate::util::format_avax(balance)
-                        );
-                        Arc::new(engine)
-                    }
-                }
-                Err(e) => {
-                    tracing::warn!("Fuji unavailable ({e}): falling back to the simulated ledger");
-                    Arc::new(SimulatedEngine::new(config, &format!("Fuji unavailable ({e})")))
-                }
-            }
-        }
-        _ => {
-            tracing::info!("MERCURY_ESCROW_ADDRESS not set: using the simulated ledger");
-            Arc::new(SimulatedEngine::new(
-                config,
-                "MERCURY_ESCROW_ADDRESS not set",
-            ))
-        }
+    let provider = ProviderBuilder::new().connect_http(config.fuji_rpc_url.parse().ok()?);
+    if provider.get_chain_id().await.ok()? != config.chain_id {
+        return None;
     }
+    provider.get_block_number().await.ok()
 }

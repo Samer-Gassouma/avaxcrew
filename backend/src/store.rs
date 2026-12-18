@@ -21,7 +21,7 @@ pub struct Store {
     /// Missions in creation order; listing reverses for "newest first".
     missions: std::sync::Arc<RwLock<Vec<Mission>>>,
     by_id: std::sync::Arc<RwLock<HashMap<String, usize>>>,
-    next_mission: std::sync::atomic::AtomicU64,
+    next_mission: std::sync::Arc<std::sync::atomic::AtomicU64>,
     bus: std::sync::Arc<EventBus>,
 }
 
@@ -30,7 +30,7 @@ impl Store {
         Store {
             missions: std::sync::Arc::new(RwLock::new(Vec::new())),
             by_id: std::sync::Arc::new(RwLock::new(HashMap::new())),
-            next_mission: std::sync::atomic::AtomicU64::new(1),
+            next_mission: std::sync::atomic::AtomicU64::new(1).into(),
             bus,
         }
     }
@@ -107,11 +107,9 @@ impl Store {
                 if let Some(entry) = ledger {
                     m.ledger.push(entry);
                 }
-                m.events.push(event.clone());
-                event
+                m.events.push(event);
             })
-            .map(|m| m.events.last().cloned())
-            .flatten();
+            .and_then(|m| m.events.last().cloned());
 
         if let Some(ev) = ev {
             self.bus.publish(ev);
