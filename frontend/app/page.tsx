@@ -24,6 +24,7 @@ import {
   RefreshCw,
 } from 'lucide-react';
 import type { Mission, AgentInfo, MercuryEvent } from '../../shared/types';
+import OnChainProofModal from '../src/components/OnChainProofModal';
 type Run = Mission & { events: MercuryEvent[]; simulated: boolean };
 const base = (process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000').replace(/\/$/, '');
 async function api(path: string, options?: RequestInit) {
@@ -518,6 +519,7 @@ export default function Page() {
     [agents, list] = useState<AgentInfo[]>([]),
     [id, open] = useState(''),
     [health, ping] = useState(waking),
+    [proofOpen, setProofOpen] = useState(false),
     [live, connect] = useState(false),
     [stream, push] = useState<MercuryEvent[]>([]),
     [loaded, ready] = useState(false),
@@ -651,6 +653,15 @@ export default function Page() {
               {network.forgeReady ? 'Foundry Ready' : 'Sim'}
             </span>
           </div>
+          <button
+            type="button"
+            className="proof-trigger"
+            aria-haspopup="dialog"
+            onClick={() => setProofOpen(true)}
+          >
+            <ShieldCheck />
+            Proof &amp; Contracts
+          </button>
           <span role="status" className={health.startsWith('Online') ? 'connection good' : 'connection wait'}>
             <Activity /> {health}
             {health !== waking && (live ? ' · WebSocket live' : ' · Polling')}
@@ -798,6 +809,12 @@ export default function Page() {
           )}
         </section>
       </main>
+      <OnChainProofModal
+        open={proofOpen}
+        onClose={() => setProofOpen(false)}
+        mission={m ?? null}
+        missionSource={id ? 'selected' : 'latest'}
+      />
     </>
   );
 }
