@@ -16,7 +16,8 @@ services:
 
   frontend:
     build:
-      context: ./frontend
+      context: .
+      dockerfile: frontend/Dockerfile
       args:
         # Public env is baked at build time (Next.js client bundles).
         NEXT_PUBLIC_API_URL: http://localhost:8000
