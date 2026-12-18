@@ -1,563 +1,578 @@
 'use client';
-import { useEffect, useState } from 'react';
-import { Orbit, Rocket, Activity, Terminal, Files, Layers, History, Users } from 'lucide-react';
-import type {
-  AgentInfo,
-  StatusResponse,
-  Mission,
-  MissionPreset,
-  PresetTarget,
-  MercuryEvent,
-  VerificationReport,
-  Finding,
-  Deliverable,
-  ProposalInfo,
-} from '../../shared/types';
-
-const base = (process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8787').replace(/\/$/, '');
-async function api<T>(path: string, body?: object): Promise<T> {
-  const r = await fetch(
-    base + '/api/' + path,
-    body
-      ? {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(body),
-        }
-      : { cache: 'no-store' },
-  );
+import { useState, useEffect } from 'react';
+import {
+  Activity,
+  ArrowUpRight,
+  Copy,
+  Check,
+  ShieldCheck,
+  Search,
+  CodeXml,
+  Wallet,
+  Layers,
+  Terminal,
+  Radio,
+  BookOpen,
+  SlidersHorizontal,
+  GitBranch,
+  CircleDollarSign,
+  Play,
+  Users,
+  FileCode,
+} from 'lucide-react';
+import type { Mission, AgentInfo, MercuryEvent } from '../../shared/types';
+type Run = Mission & { events: MercuryEvent[]; simulated: boolean };
+const base = (process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000').replace(/\/$/, '');
+async function api(path: string, options?: RequestInit) {
+  const r = await fetch(base + '/api/' + path, { signal: AbortSignal.timeout(12000), ...options });
   const data = await r.json();
   if (!r.ok) throw Error(data.error?.message || r.statusText);
   return data;
 }
-function link(hash?: string | null, type = 'address') {
-  return hash ? (
-    <a
-      title={hash}
-      target="_blank"
-      rel="noreferrer"
-      href={'https://testnet.snowtrace.io/' + type + '/' + hash}
-    >
-      {hash.slice(0, 6)}…{hash.slice(-4)} ↗
-    </a>
-  ) : (
-    '—'
-  );
-}
-type Presets = { targets: PresetTarget[]; missions: MissionPreset[] };
-type Selection = { missionId: string; wsUrl: string };
-function Launcher({ presets, open }: { presets: Presets; open: (s: Selection) => void }) {
-  const [audit, mode] = useState(true),
-    [title, T] = useState(''),
-    [prompt, P] = useState(''),
-    [budget, B] = useState('0.5'),
-    [target, A] = useState(''),
-    [busy, set] = useState(false),
-    [error, E] = useState('');
-  const id = target || presets.targets[0]?.id;
+const contracts = ['ReentrancyVault', 'IntegerOverflowPool', 'AccessControlVault'];
+const bodies = [
+  `mapping(address => uint256) public balances;
+
+    function deposit() external payable {
+        balances[msg.sender] += msg.value;
+    }
+
+    function withdraw() external {
+        uint256 amount = balances[msg.sender];
+        (bool ok, ) = msg.sender.call{value: amount}("");
+        require(ok);
+        balances[msg.sender] = 0;
+    }`,
+  `uint8 public total;
+    function add(uint8 amount) external {
+        unchecked { total += amount; }
+    }`,
+  `address public owner = msg.sender;
+    function changeOwner(address next) external {
+        owner = next;
+    }`,
+];
+const sources = contracts.map(
+  (name, i) => `// SPDX-License-Identifier: MIT
+pragma solidity ^0.8.20;
+
+contract ${name} {
+    ${bodies[i]}
+}`,
+);
+const briefs = [
+  'Compare Avalanche lending markets and build a yield risk matrix with sources.',
+  'Research Fuji transaction fees and build a gas cost calculator.',
+  'Analyze stablecoin liquidity on Avalanche and produce a ranked report.',
+];
+function Launcher({ open }: { open: (id: string) => void }) {
+  const [mode, setMode] = useState(0),
+    [value, edit] = useState(sources[0]),
+    [busy, setBusy] = useState(false),
+    [error, fail] = useState(''),
+    [budget, bid] = useState('0.5'),
+    [auth, authorize] = useState(false);
+  const choices = mode ? briefs : sources;
   return (
     <form
       onSubmit={async (e) => {
         e.preventDefault();
-        const f = new FormData(e.currentTarget);
-        set(true);
-        E('');
+        const token = new FormData(e.currentTarget).get('token');
+        setBusy(true);
+        fail('');
         try {
-          open(
-            await api<Selection>('missions', {
-              mode: audit ? 'audit' : 'mission',
-              title: title.trim() || undefined,
-              prompt: prompt.trim(),
+          const data = await api('missions', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              ...(token ? { Authorization: 'Bearer ' + token } : {}),
+            },
+            body: JSON.stringify({
+              mode: mode ? 'mission' : 'audit',
               budgetAvax: budget,
-              maxRetries: Number(f.get('retry')),
-              ...(audit &&
-                (id && id !== 'custom' ? { targetId: id } : { source: f.get('source') })),
+              prompt: mode ? value : 'Audit and remediate this contract:\n' + value,
+              ...(!mode && {
+                title: contracts[sources.indexOf(value)] || 'Custom contract',
+                source: value,
+              }),
             }),
-          );
-        } catch (err) {
-          E(String(err));
+          });
+          open(data.missionId);
+        } catch (e) {
+          fail(String(e));
+          if (/authorization/i.test(String(e))) authorize(true);
         } finally {
-          set(false);
+          setBusy(false);
         }
       }}
     >
       <h2>
-        <Rocket />
+        <SlidersHorizontal />
         Mission launcher
       </h2>
-      <div className="grid grid-cols-2 gap-2">
-        {['Contract audit + auto-patch', 'General autonomous mission'].map((m, i) => (
+      <div className="switch">
+        {['Contract audit', 'Universal'].map((x, i) => (
           <button
-            key={m}
             type="button"
-            aria-pressed={audit === (i === 0)}
+            key={x}
+            aria-pressed={mode === i}
             onClick={() => {
-              mode(!i);
-              T('');
-              P('');
+              setMode(i);
+              edit(i ? briefs[0] : sources[0]);
             }}
           >
-            <small>MODE {i ? 'B' : 'A'}</small>
-            {m}
+            <b>{i ? 'B' : 'A'}</b>
+            {x}
           </button>
         ))}
       </div>
-      {presets.missions
-        .filter((p) => p.mode === (audit ? 'audit' : 'mission'))
-        .map((p) => (
-          <button
-            type="button"
-            key={p.id}
-            onClick={() => {
-              T(p.title);
-              P(p.prompt);
-              B(p.budgetAvax);
-              A(p.targetId || '');
-            }}
-          >
-            + {p.title}
-          </button>
-        ))}
-      <label>
-        Mission title
-        <input value={title} placeholder="Optional name" onChange={(e) => T(e.target.value)} />
-      </label>
-      {audit && (
-        <>
-          <label>
-            Benchmark contract
-            <select value={id || 'custom'} onChange={(e) => A(e.target.value)}>
-              {presets.targets.map((t) => (
-                <option key={t.id} value={t.id}>
-                  {t.name}
-                </option>
-              ))}
-              <option value="custom">Custom Solidity</option>
-            </select>
-          </label>
-          {(!id || id === 'custom') && (
-            <textarea
-              required
-              name="source"
-              aria-label="Solidity source"
-              placeholder="Paste Solidity source…"
-            />
-          )}
-        </>
-      )}
-      <label>
-        Objective
-        <textarea
+      <p>
+        {mode
+          ? 'Autonomous research, development and verification'
+          : 'Smart contract audit & auto-remediation'}
+      </p>
+      <label>Quick presets</label>
+      <div className="chips">
+        {(mode ? ['Yield matrix', 'Gas calculator', 'Liquidity report'] : contracts).map(
+          (name, i) => (
+            <button
+              type="button"
+              key={name}
+              aria-pressed={value === choices[i]}
+              onClick={() => edit(choices[i])}
+            >
+              {name}
+            </button>
+          ),
+        )}
+      </div>
+      <label htmlFor="brief">{mode ? 'Mission brief' : 'Solidity source'}</label>
+      <textarea
+        id="brief"
+        required
+        spellCheck={false}
+        value={value}
+        onChange={(e) => edit(e.target.value)}
+      />
+      <label htmlFor="budget">Bounty</label>
+      <div className="amount">
+        <input
+          id="budget"
           required
-          value={prompt}
-          onChange={(e) => P(e.target.value)}
-          placeholder={
-            audit
-              ? 'Describe the invariant to verify and repair…'
-              : 'Describe the research, build and acceptance criteria…'
-          }
+          pattern="[0-9]+([.][0-9]{1,18})?"
+          inputMode="decimal"
+          value={budget}
+          onChange={(e) => bid(e.target.value)}
         />
-      </label>
-      <div className="grid grid-cols-2 gap-3">
-        <label>
-          Budget · AVAX
-          <input
-            required
-            inputMode="decimal"
-            pattern="(?!0+([.]0+)?$)[0-9]+([.][0-9]{1,18})?"
-            value={budget}
-            onChange={(e) => B(e.target.value)}
-          />
-        </label>
-        <label>
-          Max retries
-          <input name="retry" required type="number" min="0" defaultValue="2" />
-        </label>
+        AVAX
       </div>
-      <button className="launch" disabled={busy || !prompt.trim()}>
-        {busy ? 'Submitting…' : 'Launch mission  ↗'}
+      {auth && <input required name="token" type="password" placeholder="Payment token" />}
+      {error && <p role="alert">{error}</p>}
+      <button className="launch" disabled={busy || !value.trim() || !(Number(budget) > 0)}>
+        <Play fill="currentColor" />
+        {busy ? 'Launching…' : 'Launch Mission'}
       </button>
-      <strong>{error}</strong>
     </form>
   );
 }
-export default function Dashboard() {
-  const [status, S] = useState<StatusResponse>(),
-    [health, H] = useState(false),
-    [agents, G] = useState<AgentInfo[]>([]),
-    [history, L] = useState<Mission[]>([]),
-    [presets, F] = useState<Presets>({ targets: [], missions: [] }),
-    [selection, O] = useState<Selection>();
-  const refresh = () =>
-    api<{ agents: AgentInfo[] }>('agents')
-      .then((r) => G(r.agents))
-      .catch(() => {});
-  useEffect(() => {
-    function poll() {
-      api<{ ok: boolean }>('health')
-        .then((r) => H(r.ok))
-        .catch(() => H(false));
-      api<StatusResponse>('status')
-        .then(S)
-        .catch(() => S(undefined));
-      api<Presets>('presets')
-        .then(F)
-        .catch(() => {});
-      api<{ missions: Mission[] }>('missions')
-        .then((r) => L(r.missions))
-        .catch(() => {});
-      refresh();
-    }
-    poll();
-    const timer = setInterval(poll, 8000);
-    return () => clearInterval(timer);
-  }, []);
-  const choose = (m: Mission) => ({
-    missionId: m.id,
-    wsUrl: '/ws/missions/' + encodeURIComponent(m.id),
-  });
-  const current = selection || (history[0] && choose(history[0]));
+function verdict(m: Run) {
+  const checks = [
+    ...m.events.filter((e) => e.type === 'verification.completed').map((e) => e.data?.passed),
+    ...m.tasks.flatMap((t) => t.verifications.map((v) => v.passed)),
+  ];
+  return checks.includes(false)
+    ? 'Failed'
+    : checks.includes(true) && m.phase === 'completed'
+      ? 'Verified'
+      : 'Pending';
+}
+const tone = (s: string) => (s === 'Verified' ? 'good' : s === 'Failed' ? 'bad' : 'wait');
+function Workbench({ m, events, live }: { m?: Run; events: MercuryEvent[]; live: boolean }) {
+  const [tab, select] = useState(0);
+  const audit = m?.mode !== 'mission';
+  const times = [
+    m?.createdAt,
+    ...[1, 2].map(
+      (n) => events.find((e) => e.taskId === n && e.type === 'task.started')?.timestamp,
+    ),
+    events.find((e) => e.taskId === 2 && e.type === 'verification.completed')?.timestamp,
+    m?.ledger.at(-1)?.timestamp,
+  ];
+  const done = m?.phase === 'completed',
+    failed = m && ['error', 'refunded'].includes(m.phase);
+  const current = done
+    ? 5
+    : m?.phase === 'settling'
+      ? 4
+      : m?.phase === 'verifying' && times[2]
+        ? 3
+        : times[2]
+          ? 2
+          : times[1]
+            ? 1
+            : 0;
+  const files = m?.tasks.flatMap((t) => t.deliverables) || [];
+  const logs = m?.tasks.flatMap((t) => t.verifications) || [];
   return (
-    <main>
-      <header>
-        <h1>
-          <Orbit /> MERCURY
-        </h1>
-        <span>▲ Avalanche Fuji · 43113</span>
-        <span>Registry {link(status?.registryAddress)}</span>
-        <span>Escrow {link(status?.escrowAddress)}</span>
-        <b>{status?.escrowBalanceAvax ?? '—'} AVAX</b>
-        <small className={health ? '' : 'bad'}>● {health ? 'Online' : 'Disconnected'}</small>
-      </header>
-      <div className="grid lg:grid-cols-[340px_minmax(0,1fr)] gap-4 items-start">
-        <aside>
-          <Launcher presets={presets} open={O} />
-          <section>
-            <h2>
-              <History />
-              Mission history
-            </h2>
-            {history.length
-              ? history.map((m) => (
-                  <button
-                    className="w-full"
-                    key={m.id}
-                    aria-pressed={current?.missionId === m.id}
-                    onClick={() => O(choose(m))}
-                  >
-                    <small>{m.phase}</small>
-                    {m.title}
-                  </button>
-                ))
-              : 'No missions loaded'}
-          </section>
-        </aside>
-        <div className="min-w-0">
-          <Live key={current?.missionId} selection={current} refresh={refresh} />
-        </div>
+    <section>
+      <h2>
+        <GitBranch />
+        Execution workbench
+        <small className={done ? 'good' : failed ? 'bad' : m ? 'wait' : ''}>
+          {m?.phase || 'Idle'}
+        </small>
+      </h2>
+      <div className="pipeline">
+        {[
+          'Escrow funded',
+          audit ? 'Auditor' : 'Researcher',
+          audit ? 'Patcher' : 'Developer',
+          'Independent verifier',
+          'Fuji settlement',
+        ].map((s, i) => {
+          const Icon = i < current ? Check : [Wallet, Search, CodeXml, ShieldCheck, Layers][i];
+          return (
+            <div
+              key={s}
+              className={i < current ? 'good' : m && current === i ? (failed ? 'bad' : 'wait') : ''}
+            >
+              <i>
+                <Icon />
+              </i>
+              {s}
+              <time>{times[i] ? new Date(times[i]!).toLocaleTimeString('en-GB') : '—'}</time>
+            </div>
+          );
+        })}
       </div>
-      <section>
-        <h2>
-          <Users />
-          Agent marketplace · Reputation leaderboard
-        </h2>
-        <div className="grid sm:grid-cols-2 xl:grid-cols-4 gap-3">
-          {!agents.length && 'Awaiting registry data'}
-          {agents.map((a, i) => (
-            <article key={a.address}>
-              <small>
-                #{i + 1} / {a.role} · {a.active ? 'Active' : 'Inactive'}
-              </small>
-              <h3>{a.name}</h3>
-              {a.capabilities}
-              <p>Reputation {a.reputationScore} / 1000</p>
-              <progress max="1000" value={a.reputationScore} />
-              <p>
-                {a.completedJobs} completed · {a.failedJobs} failed
-              </p>
-              Base {a.basePriceAvax} · Earned {a.totalEarnedAvax} AVAX
-              <br />
-              Balance {a.balanceAvax} AVAX
-              <br />
-              {link(a.address)}
-            </article>
-          ))}
-        </div>
-      </section>
-    </main>
+      {m && (
+        <p>
+          {m.id} · {m.simulated ? 'Simulated execution · ' : ''}
+          {m.error || m.title}
+        </p>
+      )}
+      <nav>
+        {[
+          audit ? 'Solidity diff' : 'Deliverables',
+          audit ? 'Foundry log' : 'Verification',
+          'Event feed',
+        ].map((s, i) => {
+          const Icon = [FileCode, Terminal, Radio][i];
+          return (
+            <button key={s} onClick={() => select(i)} aria-pressed={tab === i}>
+              <Icon />
+              {s}
+            </button>
+          );
+        })}
+      </nav>
+      <article>
+        {tab === 2 ? (
+          <>
+            <header>{live ? 'WebSocket connected' : 'Polling fallback'}</header>
+            {events.map((e) => (
+              <pre key={e.seq}>
+                {new Date(e.timestamp).toLocaleTimeString()} {e.type} {e.message}
+              </pre>
+            ))}
+          </>
+        ) : tab === 1 ? (
+          <>
+            {!logs.length && <header>No verification log received</header>}
+            {logs.map((v, i) => (
+              <pre key={i} className={v.passed ? 'good' : 'bad'}>
+                {v.command} · {v.passed ? 'PASS' : 'FAIL'}
+                {'\n'}
+                {v.output}
+              </pre>
+            ))}
+            {events
+              .filter((e) => e.type.startsWith('verification'))
+              .map((e) => (
+                <pre key={e.seq}>
+                  {e.message} {String(e.data?.passed ?? '')}
+                </pre>
+              ))}
+          </>
+        ) : files.length ? (
+          files.map((f, i) => (
+            <div key={i}>
+              <header>{f.title}</header>
+              <pre>
+                {f.content.split('\n').map((line, j) => (
+                  <span
+                    key={j}
+                    className={
+                      line.startsWith('+') ? 'added' : line.startsWith('-') ? 'removed' : ''
+                    }
+                  >
+                    {line
+                      .split(/\b(function|contract|external|public|uint256|require)\b/)
+                      .map((w, k) => (k % 2 ? <strong key={k}>{w}</strong> : w))}
+                    {'\n'}
+                  </span>
+                ))}
+              </pre>
+            </div>
+          ))
+        ) : (
+          <div className="empty">
+            <FileCode />
+            <h3>{m ? 'Awaiting deliverables' : 'No mission selected'}</h3>
+            {m
+              ? 'Evidence will appear here as tasks complete.'
+              : 'Launch a mission or select one from the ledger.'}
+          </div>
+        )}
+      </article>
+    </section>
   );
 }
-function Live({ selection, refresh }: { selection?: Selection; refresh: () => void }) {
-  const [mission, M] = useState<Mission>(),
-    [events, U] = useState<MercuryEvent[]>([]),
-    [state, C] = useState('Connecting');
-  const path = selection?.wsUrl,
-    id = selection?.missionId;
-  useEffect(() => {
-    if (!id || !path) return;
-    let stopped = false,
-      socket: WebSocket,
-      timer: number,
-      revision = 0;
-    const route = 'missions/' + encodeURIComponent(id);
-    function sync() {
-      const request = ++revision;
-      api<Mission>(route)
-        .then((m) => {
-          if (!stopped && request === revision) M(m);
-        })
-        .catch(() => {});
-    }
-    function connect() {
-      socket = new WebSocket(base.replace(/^http/, 'ws') + path);
-      socket.onclose = () => {
-        if (!stopped) {
-          C('Reconnecting');
-          timer = window.setTimeout(connect, 2000);
-        }
-      };
-      socket.onmessage = ({ data }) => {
-        if (stopped) return;
-        const msg = JSON.parse(data);
-        if (msg.event === 'snapshot') {
-          revision++;
-          M(msg.data.mission);
-          U([...msg.data.events].sort((a, b) => a.seq - b.seq));
-          C('Live');
-        }
-        if (msg.event === 'mercury') {
-          const e: MercuryEvent = msg.data;
-          U((old) =>
-            old.some((x) => x.seq === e.seq) ? old : [...old, e].sort((a, b) => a.seq - b.seq),
-          );
-          if (e.type === 'reputation.updated') refresh();
-          if (e.type !== 'verification.output' && e.type !== 'agent.log') sync();
-        }
-        if (msg.event === 'done') {
-          sync();
-          C('Finished');
-        }
-      };
-    }
-    sync();
-    connect();
-    return () => {
-      stopped = true;
-      clearTimeout(timer);
-      socket.close();
-    };
-  }, [id, path]);
-  const tasks = mission?.tasks || [];
-  const reports = tasks.flatMap((t) => t.verifications);
-  const files = tasks.flatMap((t) => t.deliverables);
-  const findings = new Map(mission?.findings.map((f) => [f.id, f]));
-  const chunks: string[] = [];
-  for (const event of events) {
-    const d = event.data;
-    if (event.type === 'verification.output') chunks.push(String(d.chunk));
-    if (
-      event.type === 'verification.completed' &&
-      !reports.some((r) => r.verificationHash === d.verificationHash)
-    )
-      reports.push(d as unknown as VerificationReport);
-    if (
-      event.type === 'deliverable.submitted' &&
-      !files.some((f) => f.deliverableHash === d.deliverableHash)
-    )
-      files.push(d as unknown as Deliverable);
-    if (event.type === 'finding.reported' && !findings.has(String(d.id)))
-      findings.set(String(d.id), d as unknown as Finding);
-  }
+function Agent({ name, a, index }: { name: string; a?: AgentInfo; index: number }) {
+  const [state, set] = useState('');
+  const Icon = [Search, CodeXml, ShieldCheck, BookOpen][index];
   return (
-    <>
-      <section className="hero">
-        <small>Mission control / {id ? state : 'Standby'}</small>
-        <h3>{mission?.title || 'Awaiting mission'}</h3>
-        {mission ? (
+    <section>
+      <h2>
+        <Icon />
+        {name}
+      </h2>
+      <div className="wallet">
+        {a ? (
           <>
-            {mission.mode === 'audit'
-              ? 'Invariant verification & auto-remediation'
-              : 'General autonomous mission'}{' '}
-            · {mission.budgetAvax} AVAX · <b>{mission.phase}</b>
-            <p>{mission.error || mission.result?.summary}</p>
+            <a
+              href={'https://testnet.snowtrace.io/address/' + a.address}
+              target="_blank"
+              rel="noreferrer"
+            >
+              {short(a.address)} <ArrowUpRight />
+            </a>
+            <button
+              aria-label={'Copy ' + name + ' wallet'}
+              onClick={async () => {
+                try {
+                  await navigator.clipboard.writeText(a.address);
+                  set('Copied');
+                } catch {
+                  set(a.address);
+                }
+                setTimeout(() => set(''), 3000);
+              }}
+            >
+              {state || <Copy />}
+            </button>
           </>
         ) : (
-          'Launch a mission or select a previous run.'
+          'Wallet unavailable'
         )}
-      </section>
-      <section>
-        <h2>
-          <Activity />
-          Agent activity & bid timeline
-        </h2>
-        {tasks.map((t) => (
-          <article key={t.taskId}>
-            <b>{t.status}</b> #{t.taskId} {t.title} · retries {t.retryCount}/{t.maxRetries}
-            {t.proposals.map((p) => (
-              <p key={p.proposalId}>
-                {p.agentName} · {p.priceAvax} AVAX {p.accepted && <b>Accepted</b>} — {p.summary}
-              </p>
-            ))}
-          </article>
-        ))}
-        <div className="scroll">
-          {!events.length && 'Waiting for agent activity…'}
-          {events
-            .filter((e) => e.type !== 'verification.output')
-            .map((e) => {
-              const p = e.data as unknown as ProposalInfo;
-              return (
-                <p key={e.seq}>
-                  <time>{new Date(e.timestamp).toLocaleTimeString()}</time> <b>{e.actor}</b>{' '}
-                  {e.type} · {e.type === 'agent.log' ? String(e.data.text) : e.message}{' '}
-                  {e.type.startsWith('proposal.') && (
-                    <b>
-                      {p.agentName} {p.priceAvax} AVAX{' '}
-                      {e.type === 'proposal.accepted' && '✓ Accepted'}
-                    </b>
-                  )}{' '}
-                  {e.chain && link(e.chain.txHash, 'tx')}
-                </p>
-              );
-            })}
+      </div>
+      {['Reputation', 'Completed jobs', 'Earned'].map((x, i) => (
+        <footer key={x}>
+          {x}
+          <code>
+            {[a?.reputationScore, a?.completedJobs, a?.totalEarnedAvax][i] ?? '—'}
+            {i === 2 ? ' AVAX' : ''}
+          </code>
+        </footer>
+      ))}
+    </section>
+  );
+}
+const short = (s: string) => s.slice(0, 7) + '…' + s.slice(-5);
+export default function Page() {
+  const [runs, update] = useState<Run[]>([]),
+    [agents, list] = useState<AgentInfo[]>([]),
+    [id, open] = useState(''),
+    [health, ping] = useState('Connecting'),
+    [live, connect] = useState(false),
+    [stream, push] = useState<MercuryEvent[]>([]),
+    [loaded, ready] = useState(false);
+  useEffect(() => {
+    let closed = false,
+      ws: WebSocket,
+      timer: number,
+      poll: number;
+    async function refresh() {
+      await Promise.allSettled([
+        api('missions')
+          .then((d) => {
+            update(d.missions);
+            ready(true);
+          })
+          .catch(() => ready(false)),
+        api('agents').then((d) => list(d.agents)),
+      ]);
+      if (!closed) poll = window.setTimeout(refresh, 2500);
+    }
+    function check() {
+      const start = performance.now();
+      api('health')
+        .then((d) =>
+          ping(d.ok ? 'Online · ' + Math.round(performance.now() - start) + ' ms' : 'Degraded'),
+        )
+        .catch(() => ping('Offline'));
+    }
+    function start() {
+      ws = new WebSocket(base.replace(/^http/, 'ws') + '/ws');
+      ws.onopen = () => connect(true);
+      ws.onmessage = (e) => {
+        const msg = JSON.parse(e.data);
+        if (msg.event === 'mercury') push((old) => [...old.slice(-299), msg.data]);
+      };
+      ws.onclose = () => {
+        connect(false);
+        if (!closed) timer = window.setTimeout(start, 4000);
+      };
+    }
+    refresh();
+    check();
+    start();
+    const interval = setInterval(check, 15000);
+    return () => {
+      closed = true;
+      ws.close();
+      clearInterval(interval);
+      clearTimeout(timer);
+      clearTimeout(poll);
+    };
+  }, [id]);
+  const m = id ? runs.find((r) => r.id === id) : runs[0];
+  const events = Array.from(
+    new Map(
+      [...stream.filter((e) => e.missionId === m?.id), ...(m?.events || [])].map((e) => [e.seq, e]),
+    ).values(),
+  ).sort((a, b) => a.seq - b.seq);
+  const settled = runs.filter((r) => r.phase === 'completed');
+  const judged = runs.filter((r) => verdict(r) !== 'Pending');
+  const metrics = [
+    runs.length,
+    runs
+      .filter((r) => !['completed', 'error', 'refunded'].includes(r.phase))
+      .reduce((s, r) => s + Number(r.budgetAvax), 0)
+      .toLocaleString('en-US', { maximumFractionDigits: 8 }),
+    judged.length
+      ? Math.round((judged.filter((r) => verdict(r) === 'Verified').length * 100) / judged.length) +
+        '%'
+      : '—',
+    settled.length,
+  ];
+  return (
+    <>
+      <div className="bar">
+        <main>
+          <div className="logo">
+            <svg viewBox="0 0 36 28">
+              <path fill="#E84142" d="M0 26 11 2h7L7 26zm11 0L22 2h7L18 26zm11 0 8-17 6 17z" />
+            </svg>
+            MERCURY
+          </div>
+          <aside>
+            Avalanche Fuji <code>43113</code>
+          </aside>
+          <span className={health.startsWith('Online') ? 'good' : ''}>
+            <Activity /> {health}
+          </span>
+        </main>
+      </div>
+      <main>
+        <h1>Mission control</h1>
+        <div className="metrics">
+          {['Missions', 'Escrowed AVAX', 'Verified rate', 'Settlements'].map((s, i) => {
+            const Icon = [Layers, Wallet, ShieldCheck, CircleDollarSign][i];
+            return (
+              <div key={s}>
+                <Icon />
+                {s}
+                <code>{loaded ? metrics[i] : '—'}</code>
+              </div>
+            );
+          })}
         </div>
-      </section>
-      <section>
+        <div className="grid">
+          <Launcher open={open} />
+          <Workbench m={m} events={events} live={live} />
+        </div>
         <h2>
-          <Terminal />
-          Deterministic verification
+          <Users />
+          Specialist directory
         </h2>
-        <div className="console scroll">
-          <pre>{chunks.join('') || (!reports.length && '$ Waiting for verification… ▋')}</pre>
-          {reports.map((r, i) => (
-            <div key={i}>
-              <small>
-                {tasks.find((t) => t.taskId === r.taskId)?.kind === 'remediate'
-                  ? 'Patch re-verification'
-                  : r.kind}{' '}
-                · #{r.taskId} / attempt {r.attempt}
-              </small>
-              <pre>
-                $ {r.command} · exit {r.exitCode ?? '—'}
-                {'\n'}
-                {r.output}
-              </pre>
-              {r.checks.map((c, j) => (
-                <p key={j} className={c.passed ? '' : 'bad'}>
-                  {c.passed ? 'PASS' : 'FAIL'} {c.name} {c.detail}
-                </p>
-              ))}
-              <b className={r.passed ? '' : 'bad'}>
-                {r.passed ? 'PASS' : 'FAIL'} {r.notes}
-              </b>
-              <p>{r.verificationHash}</p>
-            </div>
+        <div className="agents">
+          {['Auditor', 'Patcher', 'Verifier', 'Researcher'].map((name, i) => (
+            <Agent
+              key={name}
+              name={name}
+              index={i}
+              a={
+                agents.find((a) => a.role.toLowerCase() === name.toLowerCase()) ||
+                agents.find((a) => a.role.toLowerCase() === ['researcher', 'developer'][i])
+              }
+            />
           ))}
         </div>
-        {[...findings.values()].map((f) => (
-          <article key={f.id}>
-            <strong>
-              {f.severity} · {f.title}
-            </strong>{' '}
-            {f.proven && 'Proven on EVM'} {f.remediated && '✓ Remediated'}
-            <p>{f.description}</p>
-            {f.invariant}
-          </article>
-        ))}
-      </section>
-      <section>
-        <h2>
-          <Files />
-          Deliverables
-        </h2>
-        {!files.length && 'No submitted files'}
-        {files.map((f, i) => (
-          <details key={i}>
-            <summary>
-              {f.kind} / {f.title} · attempt {f.attempt}
-            </summary>
-            <Content kind={f.kind} text={f.content} />
-            Deliverable {f.deliverableHash}
-            <br />
-            Evidence {f.evidenceHash}
-          </details>
-        ))}
-        {events
-          .filter((e) => e.type === 'remediation.proposed')
-          .map((e) => (
-            <details key={e.seq}>
-              <summary>Proposed patch · {String(e.data.findingId)}</summary>
-              <Content kind="patch" text={String(e.data.diff)} />
-              <pre>{String(e.data.patchedSource)}</pre>
-            </details>
-          ))}
-      </section>
-      <section>
         <h2>
           <Layers />
-          Avalanche Fuji escrow ledger
+          Escrow & settlement ledger
         </h2>
-        <div className="overflow-auto">
+        <section className="ledger">
           <table>
             <thead>
               <tr>
-                <th>Step</th>
-                <th>From</th>
-                <th>AVAX</th>
-                <th>Transaction</th>
+                {[
+                  'Mission ID',
+                  'Mode',
+                  'Payout · AVAX',
+                  'Verification',
+                  'Status',
+                  'Fuji transactions',
+                ].map((x) => (
+                  <th key={x}>{x}</th>
+                ))}
               </tr>
             </thead>
             <tbody>
-              {mission?.ledger.map((l, i) => (
-                <tr key={i}>
-                  <td>{l.step}</td>
-                  <td>{link(l.from)}</td>
-                  <td>{l.valueAvax}</td>
-                  <td>{link(l.txHash, 'tx')}</td>
+              {runs.map((r) => (
+                <tr key={r.id}>
+                  <td>
+                    <button
+                      onClick={() => {
+                        open(r.id);
+                        document.querySelector('.grid')?.scrollIntoView();
+                      }}
+                    >
+                      {r.id}
+                    </button>
+                  </td>
+                  <td>
+                    <aside>{r.mode}</aside>
+                  </td>
+                  <td>{r.result?.spentAvax ?? '—'}</td>
+                  <td className={tone(verdict(r))}>{verdict(r)}</td>
+                  <td>{r.phase}</td>
+                  <td>
+                    {r.ledger.map((l) =>
+                      l.blockNumber == null ? (
+                        <aside key={l.txHash}>Simulated</aside>
+                      ) : (
+                        <a
+                          key={l.txHash}
+                          target="_blank"
+                          rel="noreferrer"
+                          href={'https://testnet.snowtrace.io/tx/' + l.txHash}
+                        >
+                          {short(l.txHash)} ↗
+                        </a>
+                      ),
+                    )}
+                  </td>
                 </tr>
               ))}
             </tbody>
           </table>
-        </div>
-        {mission?.result && (
-          <b>
-            Spent {mission.result.spentAvax} · Refunded {mission.result.refundedAvax} AVAX
-          </b>
-        )}
-      </section>
+          {!runs.length && (
+            <div className="blank">{loaded ? 'No transactions yet' : 'Ledger unavailable'}</div>
+          )}
+        </section>
+      </main>
     </>
   );
-}
-function Content({ kind, text }: { kind: string; text: string }) {
-  if (kind === 'report')
-    return (
-      <div>
-        {text.split('\n').map((line, i) =>
-          /^#+ /.test(line) ? (
-            <h3 key={i}>{line.replace(/^#+ /, '')}</h3>
-          ) : (
-            <p key={i}>
-              {line
-                .replace(/^[-*] /, '• ')
-                .split('**')
-                .map((s, j) => (j % 2 ? <b key={j}>{s}</b> : s))}
-            </p>
-          ),
-        )}
-      </div>
-    );
-  if (kind === 'patch')
-    return (
-      <pre>
-        {text.split('\n').map((s, i) => (
-          <div
-            key={i}
-            className={s.startsWith('-') ? 'bad' : s.startsWith('+') ? 'text-emerald-300' : ''}
-          >
-            {s}
-          </div>
-        ))}
-      </pre>
-    );
-  return <pre>{text}</pre>;
 }
