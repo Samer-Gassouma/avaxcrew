@@ -267,6 +267,8 @@ pub struct MissionResult {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Mission {
+    #[serde(skip)]
+    pub events: Vec<MercuryEvent>,
     pub id: String,
     pub onchain_mission_id: Option<u64>,
     pub mode: MissionMode,
