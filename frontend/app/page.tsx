@@ -20,6 +20,8 @@ import {
   Play,
   Users,
   FileCode,
+  WifiOff,
+  RefreshCw,
 } from 'lucide-react';
 import type { Mission, AgentInfo, MercuryEvent } from '../../shared/types';
 type Run = Mission & { events: MercuryEvent[]; simulated: boolean };
@@ -519,6 +521,8 @@ export default function Page() {
     [live, connect] = useState(false),
     [stream, push] = useState<MercuryEvent[]>([]),
     [loaded, ready] = useState(false),
+    [offline, reconnect] = useState(false),
+    [attempt, retry] = useState(0),
     [network, syncNetwork] = useState<{
       chainId: number;
       blockNumber: number | null;
@@ -538,16 +542,15 @@ export default function Page() {
       timer: number,
       poll: number;
     async function refresh() {
-      await Promise.allSettled([
-        api('missions')
-          .then((d) => {
-            update(d.missions);
-            ready(true);
-          })
-          .catch(() => ready(false)),
-        api('agents').then((d) => list(d.agents)),
-      ]);
-      if (!closed) poll = window.setTimeout(refresh, 2500);
+      const [missions, agents] = await Promise.allSettled([api('missions'), api('agents')]);
+      if (closed) return;
+      if (missions.status === 'fulfilled') {
+        update(missions.value.missions);
+        ready(true);
+      } else ready(false);
+      if (agents.status === 'fulfilled') list(agents.value.agents);
+      reconnect(missions.status === 'rejected' || agents.status === 'rejected');
+      poll = window.setTimeout(refresh, 2500);
     }
     let statusLoaded = false;
     function check() {
@@ -607,7 +610,7 @@ export default function Page() {
       clearTimeout(timer);
       clearTimeout(poll);
     };
-  }, [id]);
+  }, [id, attempt]);
   const m = id ? runs.find((r) => r.id === id) : runs[0];
   const events = Array.from(
     new Map(
@@ -654,6 +657,16 @@ export default function Page() {
           </span>
         </main>
       </div>
+      {offline && (
+        <div className="reconnect" role="status" aria-live="polite">
+          <WifiOff />
+          <span>Backend unreachable — retrying every 2.5s</span>
+          <button type="button" onClick={() => retry((n) => n + 1)}>
+            <RefreshCw />
+            Retry now
+          </button>
+        </div>
+      )}
       <main>
         <h1>Mission control</h1>
         <div className="metrics">
