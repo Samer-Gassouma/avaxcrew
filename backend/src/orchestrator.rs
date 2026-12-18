@@ -296,6 +296,13 @@ pub fn rlp_uint(v: u128) -> Vec<u8> {
     rlp_bytes(&be_bytes(v))
 }
 
+/// RLP-encode a big-endian byte string as an unsigned integer: leading zero
+/// bytes are stripped (all-zero encodes as the empty string).
+pub fn rlp_uint_bytes(bytes: &[u8]) -> Vec<u8> {
+    let start = bytes.iter().position(|b| *b != 0).unwrap_or(bytes.len());
+    rlp_bytes(&bytes[start..])
+}
+
 fn be_bytes(v: u128) -> Vec<u8> {
     let bytes = v.to_be_bytes();
     let start = bytes.iter().position(|b| *b != 0).unwrap_or(bytes.len());
@@ -544,7 +551,10 @@ impl Signer {
                 "expected 20-byte address, got {to:?}"
             )));
         }
-        let fields = vec![
+        // EIP-155 signing payload: the 6 transaction fields followed by
+        // (chain_id, 0, 0). The signed wire transaction, however, carries
+        // exactly 9 fields: the 6 fields followed by (v, r, s).
+        let signing_fields = vec![
             rlp_uint(nonce as u128),
             rlp_uint(gas_price),
             rlp_uint(gas_limit),
@@ -555,18 +565,29 @@ impl Signer {
             rlp_bytes(&[]),
             rlp_bytes(&[]),
         ];
-        let signing_hash = rlp_list(&fields);
+        let signing_hash = rlp_list(&signing_fields);
         let digest = Keccak256::new_with_prefix(&signing_hash);
         let (sig, recid) = self
             .key
             .sign_digest_recoverable(digest)
             .map_err(|e| ChainError::Decode(format!("signing failed: {e}")))?;
         let v = chain_id * 2 + 35 + recid.to_byte() as u64;
-        let mut raw = fields;
-        raw.push(rlp_uint(v as u128));
         let sig_bytes = sig.to_bytes();
-        raw.push(rlp_bytes(&sig_bytes[..32]));
-        raw.push(rlp_bytes(&sig_bytes[32..]));
+        // r and s must be encoded as canonical RLP integers: strip leading
+        // zero bytes before RLP-encoding them.
+        let r = rlp_uint_bytes(&sig_bytes[..32]);
+        let s = rlp_uint_bytes(&sig_bytes[32..]);
+        let raw = vec![
+            rlp_uint(nonce as u128),
+            rlp_uint(gas_price),
+            rlp_uint(gas_limit),
+            rlp_bytes(&to_bytes),
+            rlp_uint(value),
+            rlp_bytes(data),
+            rlp_uint(v as u128),
+            r,
+            s,
+        ];
         Ok(rlp_list(&raw))
     }
 }
@@ -5084,6 +5105,98 @@ mod tests {
         );
     }
 
+    #[test]
+    fn sign_legacy_tx_rlp_list_has_nine_items() {
+        let signer =
+            Signer::from_private_key("0x0000000000000000000000000000000000000000000000000000000000000001")
+                .unwrap();
+        let chain_id = 43_113u64; // Avalanche Fuji
+        let raw = signer
+            .sign_legacy_tx(
+                chain_id,
+                7,
+                30_000_000_000,
+                21_000,
+                "0x7C831537881C6c6C2a3996B21baD591FF6C07Bd8",
+                1_000_000_000_000_000_000,
+                &[],
+            )
+            .unwrap();
+
+        // Parse the outer RLP list and collect its raw item slices.
+        let (items, consumed) = decode_rlp_list_items(&raw);
+        assert_eq!(consumed, raw.len(), "trailing bytes after RLP list");
+        assert_eq!(items.len(), 9, "legacy tx RLP list must have 9 elements");
+
+        // Fields 0..=5 are nonce, gasPrice, gas, to, value, data.
+        assert_eq!(items[0], vec![0x07]);
+        assert_eq!(items[3].len(), 21); // 0x94 + 20-byte address
+        // v is EIP-155 encoded for Fuji.
+        let v = decode_rlp_uint(&items[6]);
+        assert!(
+            v == chain_id * 2 + 35 || v == chain_id * 2 + 36,
+            "unexpected EIP-155 v: {v}"
+        );
+        // r and s are canonical RLP integers (no leading zero byte).
+        for item in &items[7..=8] {
+            assert!(!item.is_empty());
+            let payload = if item[0] < 0x80 {
+                &item[..]
+            } else {
+                &item[1..]
+            };
+            assert!(!payload.is_empty());
+            assert_ne!(payload[0], 0x00, "non-canonical leading zero in r/s");
+        }
+    }
+
+    /// Split an RLP list into the raw encodings of its items, returning
+    /// `(items, total_bytes_consumed)`.
+    fn decode_rlp_list_items(encoded: &[u8]) -> (Vec<Vec<u8>>, usize) {
+        let first = encoded[0];
+        let (payload_len, mut pos) = match first {
+            0xc0..=0xf7 => ((first - 0xc0) as usize, 1),
+            0xf8..=0xff => {
+                let len_bytes = (first - 0xf7) as usize;
+                let len = encoded[1..1 + len_bytes]
+                    .iter()
+                    .fold(0usize, |acc, b| (acc << 8) | *b as usize);
+                (len, 1 + len_bytes)
+            }
+            _ => panic!("expected RLP list"),
+        };
+        let mut items = Vec::new();
+        let end = pos + payload_len;
+        while pos < end {
+            let item_len = rlp_item_length(&encoded[pos..]);
+            items.push(encoded[pos..pos + item_len].to_vec());
+            pos += item_len;
+        }
+        (items, pos)
+    }
+
+    fn rlp_item_length(item: &[u8]) -> usize {
+        let prefix = item[0];
+        match prefix {
+            0x00..=0x7f => 1,
+            0x80..=0xb7 => 1 + (prefix - 0x80) as usize,
+            0xb8..=0xbf => {
+                let len_bytes = (prefix - 0xb7) as usize;
+                1 + len_bytes + item[1..1 + len_bytes].iter().fold(0usize, |acc, b| (acc << 8) | *b as usize)
+            }
+            _ => panic!("nested list not expected in legacy tx fields"),
+        }
+    }
+
+    fn decode_rlp_uint(item: &[u8]) -> u64 {
+        let payload = match item[0] {
+            0x00..=0x7f => item,
+            0x80..=0xb7 => &item[1..],
+            _ => panic!("unexpected RLP integer encoding"),
+        };
+        payload.iter().fold(0u64, |acc, b| (acc << 8) | *b as u64)
+    }
+
     // --- abi ---
 
     #[test]
@@ -5246,8 +5359,8 @@ mod tests {
         let sig_bytes = sig.to_bytes();
         let tail = format!(
             "{}{}",
-            hex_encode(&rlp_bytes(&sig_bytes[..32])),
-            hex_encode(&rlp_bytes(&sig_bytes[32..]))
+            hex_encode(&rlp_uint_bytes(&sig_bytes[..32])),
+            hex_encode(&rlp_uint_bytes(&sig_bytes[32..]))
         );
         assert!(hex_encode(&raw).ends_with(&tail));
     }
