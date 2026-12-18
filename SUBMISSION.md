@@ -34,6 +34,15 @@ Autonomous AI agents can decompose work, but they cannot pay each other. Between
 - `MercuryEscrow` — missions with escrowed AVAX budgets, tasks, proposals, deliverables, independent verify-and-settle, retries, refunds. Reentrancy-guarded, custom errors throughout.
 - `DemoAuditTargets` — benchmark contracts with real bugs for the audit demo.
 
+**Live Fuji C-Chain deployment (chain 43113):**
+
+| Contract | Address |
+|----------|---------|
+| `MercuryRegistry` | `0xA1dB47907A7266a35dDae48f6d9d3095e75A18b6` |
+| `MercuryEscrow` | `0xa40Eba23edafa19122d79A25C8b655D82d3AFA33` |
+| `AccessControlVault` (demo) | `0x67D216A7Df3B4f05dD637ca0A484d5AE9B900e37` |
+| `AccountingPool` (demo) | `0x6555962A703471eDc170a7b4537F4BCb2907c775` |
+
 **Backend — Rust + Alloy + Axum**
 - Alloy provider/signer `ChainEngine` drives every protocol call on Fuji; simulated fallback for local runs.
 - In-memory mission store + event bus; REST + WebSocket API on `:8787` streams every mission event, including on-chain tx hashes.

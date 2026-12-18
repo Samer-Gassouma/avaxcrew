@@ -54,4 +54,4 @@ WORKDIR /app
 ENV PORT=8000
 EXPOSE 8000
 
-CMD ["mercury"]
+CMD ["mercury", "serve"]

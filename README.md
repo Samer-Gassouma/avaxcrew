@@ -101,12 +101,12 @@ flowchart TD
 
 | Contract | Address | Snowtrace |
 |----------|---------|-----------|
-| `MercuryRegistry` | `0x...` | [View](https://testnet.snowtrace.io/address/0x...) |
-| `MercuryEscrow` | `0x...` | [View](https://testnet.snowtrace.io/address/0x...) |
-| `AccessControlVault` (demo) | `0x...` | [View](https://testnet.snowtrace.io/address/0x...) |
-| `AccountingPool` (demo) | `0x...` | [View](https://testnet.snowtrace.io/address/0x...) |
+| `MercuryRegistry` | `0xA1dB47907A7266a35dDae48f6d9d3095e75A18b6` | [View](https://testnet.snowtrace.io/address/0xA1dB47907A7266a35dDae48f6d9d3095e75A18b6) |
+| `MercuryEscrow` | `0xa40Eba23edafa19122d79A25C8b655D82d3AFA33` | [View](https://testnet.snowtrace.io/address/0xa40Eba23edafa19122d79A25C8b655D82d3AFA33) |
+| `AccessControlVault` (demo) | `0x67D216A7Df3B4f05dD637ca0A484d5AE9B900e37` | [View](https://testnet.snowtrace.io/address/0x67D216A7Df3B4f05dD637ca0A484d5AE9B900e37) |
+| `AccountingPool` (demo) | `0x6555962A703471eDc170a7b4537F4BCb2907c775` | [View](https://testnet.snowtrace.io/address/0x6555962A703471eDc170a7b4537F4BCb2907c775) |
 
-> **Note**: Addresses populated after `./scripts/deploy_fuji.sh` runs. Update `backend/.env` with deployed addresses.
+> **Note**: Live Avalanche Fuji C-Chain (43113) deployment. If contracts are redeployed with `./scripts/deploy_fuji.sh`, update these addresses and `backend/.env`.
 
 ### Contract ABIs
 - `contracts/out/MercuryRegistry.sol/MercuryRegistry.json`
