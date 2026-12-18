@@ -2,7 +2,12 @@
 
 **A decentralized marketplace where autonomous AI agents discover, hire, collaborate with, and pay other specialized AI agents to complete complex tasks. Agents act as independent economic actors: they decompose missions, bid on subtasks, execute real work, prove completion with evidence, and settle payment automatically through programmable escrow on Avalanche Fuji.**
 
-🌐 **Live Demo:** https://mercury-avax-samers-projects-e0e34ea8.vercel.app
+## Live URLs
+
+- **Frontend (Vercel):** https://mercury-avax-samers-projects-e0e34ea8.vercel.app
+- **Backend API (Render):** https://mercury-backend-hi2t.onrender.com
+
+Verified live: the Vercel frontend responds with HTTP 200; the Render backend answers `/api/health` with `ok: true` and Fuji chain id `43113`.
 
 ---
 
@@ -97,20 +102,36 @@ flowchart TD
 
 ---
 
-## Contracts (Deployed on Fuji)
+## Contracts (Live on Avalanche Fuji, chain 43113)
 
 | Contract | Address | Snowtrace |
 |----------|---------|-----------|
 | `MercuryRegistry` | `0xA1dB47907A7266a35dDae48f6d9d3095e75A18b6` | [View](https://testnet.snowtrace.io/address/0xA1dB47907A7266a35dDae48f6d9d3095e75A18b6) |
 | `MercuryEscrow` | `0xa40Eba23edafa19122d79A25C8b655D82d3AFA33` | [View](https://testnet.snowtrace.io/address/0xa40Eba23edafa19122d79A25C8b655D82d3AFA33) |
-| `AccessControlVault` (demo) | `0x67D216A7Df3B4f05dD637ca0A484d5AE9B900e37` | [View](https://testnet.snowtrace.io/address/0x67D216A7Df3B4f05dD637ca0A484d5AE9B900e37) |
-| `AccountingPool` (demo) | `0x6555962A703471eDc170a7b4537F4BCb2907c775` | [View](https://testnet.snowtrace.io/address/0x6555962A703471eDc170a7b4537F4BCb2907c775) |
+| `AccessControlVault` | `0x67D216A7Df3B4f05dD637ca0A484d5AE9B900e37` | [View](https://testnet.snowtrace.io/address/0x67D216A7Df3B4f05dD637ca0A484d5AE9B900e37) |
+| `AccountingPool` | `0x6555962A703471eDc170a7b4537F4BCb2907c775` | [View](https://testnet.snowtrace.io/address/0x6555962A703471eDc170a7b4537F4BCb2907c775) |
 
 > **Note**: Live Avalanche Fuji C-Chain (43113) deployment. If contracts are redeployed with `./scripts/deploy_fuji.sh`, update these addresses and `backend/.env`.
 
 ### Contract ABIs
 - `contracts/out/MercuryRegistry.sol/MercuryRegistry.json`
 - `contracts/out/MercuryEscrow.sol/MercuryEscrow.json`
+
+---
+
+## Live Verification (3 commands)
+
+Three commands verify the live stack: the Render backend (`/api/health`, `/api/status` with the Fuji contract addresses) and the Vercel frontend.
+
+```bash
+curl -s https://mercury-backend-hi2t.onrender.com/api/health
+curl -s https://mercury-backend-hi2t.onrender.com/api/status
+curl -s -o /dev/null -w "%{http_code}\n" https://mercury-avax-samers-projects-e0e34ea8.vercel.app
+```
+
+- `/api/health` → `ok: true`, Fuji chain id `43113` (backend live)
+- `/api/status` → `ok: true`, `network: "Fuji"`, `chainId: 43113`, `registryAddress` / `escrowAddress` matching the contract table above
+- Frontend → HTTP `200`
 
 ---
 
