@@ -4,7 +4,7 @@
 # so Mode A EVM verification (forge test on temp projects) runs inside the container.
 
 # Service binary name — must match the crate name in Cargo.toml.
-ARG BINARY_NAME=mercury-backend
+ARG BINARY_NAME=mercury
 
 ############################
 # Stage 1: Rust release build
@@ -45,7 +45,7 @@ RUN apt-get update \
  && rm -rf /var/lib/apt/lists/*
 
 COPY --from=foundry /usr/local/bin/forge /usr/local/bin/forge
-COPY --from=builder /app/target/release/${BINARY_NAME} /usr/local/bin/mercury-backend
+COPY --from=builder /app/target/release/${BINARY_NAME} /usr/local/bin/${BINARY_NAME}
 
 RUN useradd --system --uid 10001 --create-home merc
 USER merc
@@ -54,4 +54,4 @@ WORKDIR /app
 ENV PORT=8000
 EXPOSE 8000
 
-CMD ["mercury-backend"]
+CMD ["mercury"]
