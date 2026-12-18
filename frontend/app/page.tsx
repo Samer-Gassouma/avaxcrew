@@ -30,7 +30,7 @@ async function api(path: string, options?: RequestInit) {
   if (!r.ok) throw Error(data.error?.message || r.statusText);
   return data;
 }
-const contracts = ['VulnVault', 'AccessVault', 'TreasuryVault'];
+const contracts = ['VulnVault', 'AccessControlVault', 'TreasuryVault'];
 const fujiContracts = [
   { name: 'MercuryRegistry', address: '0xA1dB47907A7266a35dDae48f6d9d3095e75A18b6' },
   { name: 'MercuryEscrow', address: '0xa40Eba23edafa19122d79A25C8b655D82d3AFA33' },
@@ -59,43 +59,77 @@ function Launcher({ open }: { open: (id: string) => void }) {
     [budget, bid] = useState('0.5'),
     [auth, authorize] = useState(false);
   const choices = [...sources, ...briefs];
+  const demos = [
+    { key: 'A', label: 'AccessControlVault Audit', mode: 0, value: sources[1], budget: '0.5' },
+    { key: 'B', label: 'Autonomous Research Mission', mode: 1, value: briefs[0], budget: '0.4' },
+  ];
+  async function run(
+    nextMode: number,
+    nextValue: string,
+    nextBudget: string,
+    token?: FormDataEntryValue | null,
+  ) {
+    setBusy(true);
+    fail('');
+    try {
+      const data = await api('missions', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(token ? { Authorization: 'Bearer ' + token } : {}),
+        },
+        body: JSON.stringify({
+          mode: nextMode ? 'mission' : 'audit',
+          budgetAvax: nextBudget,
+          prompt: nextMode ? nextValue : 'Audit and remediate this contract:\n' + nextValue,
+          ...(!nextMode && {
+            title: contracts[sources.indexOf(nextValue)] || 'Custom contract',
+            source: nextValue,
+          }),
+        }),
+      });
+      open(data.missionId);
+    } catch (e) {
+      fail(String(e));
+      if (/authorization/i.test(String(e))) authorize(true);
+    } finally {
+      setBusy(false);
+    }
+  }
   return (
     <form
-      onSubmit={async (e) => {
+      onSubmit={(e) => {
         e.preventDefault();
-        const token = new FormData(e.currentTarget).get('token');
-        setBusy(true);
-        fail('');
-        try {
-          const data = await api('missions', {
-            method: 'POST',
-            headers: {
-              'Content-Type': 'application/json',
-              ...(token ? { Authorization: 'Bearer ' + token } : {}),
-            },
-            body: JSON.stringify({
-              mode: mode ? 'mission' : 'audit',
-              budgetAvax: budget,
-              prompt: mode ? value : 'Audit and remediate this contract:\n' + value,
-              ...(!mode && {
-                title: contracts[sources.indexOf(value)] || 'Custom contract',
-                source: value,
-              }),
-            }),
-          });
-          open(data.missionId);
-        } catch (e) {
-          fail(String(e));
-          if (/authorization/i.test(String(e))) authorize(true);
-        } finally {
-          setBusy(false);
-        }
+        run(mode, value, budget, new FormData(e.currentTarget).get('token'));
       }}
     >
       <h2>
         <SlidersHorizontal />
         Mission launcher
       </h2>
+      <div className="presets" role="group" aria-label="Judge demo presets">
+        <span>Judge demo</span>
+        {demos.map((p) => (
+          <button
+            type="button"
+            key={p.key}
+            disabled={busy}
+            aria-pressed={mode === p.mode && value === p.value && budget === p.budget}
+            aria-label={`Mode ${p.key}: ${p.label} — prefill and launch`}
+            title="Prefills the form and launches a live run"
+            onClick={(e) => {
+              setMode(p.mode);
+              edit(p.value);
+              bid(p.budget);
+              const form = e.currentTarget.form;
+              run(p.mode, p.value, p.budget, form ? new FormData(form).get('token') : null);
+            }}
+          >
+            <b>{p.key}</b>
+            {p.label}
+          </button>
+        ))}
+      </div>
       <div className="switch">
         {['Contract audit', 'Universal'].map((x, i) => (
           <button

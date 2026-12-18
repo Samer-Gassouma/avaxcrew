@@ -206,6 +206,51 @@ button[aria-pressed='true'] {
 .switch button[aria-pressed='true'] b {
   color: var(--red);
 }
+.presets {
+  display: grid;
+  gap: 5px;
+  margin-top: 16px;
+  padding: 8px;
+  border: var(--line);
+  border-radius: 8px;
+  background: #09090b;
+}
+.presets > span {
+  padding: 0 2px 2px;
+  color: var(--muted);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.presets button {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 8px;
+  padding: 9px 10px;
+  border: var(--line);
+  border-radius: 6px;
+  background: #16161b;
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.2;
+}
+.presets button:hover {
+  color: white;
+  background: #1d1d23;
+}
+.presets button b {
+  color: var(--red);
+  font: 10px ui-monospace, monospace;
+  border: var(--line);
+  border-radius: 4px;
+  padding: 2px 5px;
+}
+.presets button[aria-pressed='true'] {
+  color: white;
+  border-color: #71717a;
+}
 p,
 .blank,
 .empty,
