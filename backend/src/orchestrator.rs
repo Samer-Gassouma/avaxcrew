@@ -2193,6 +2193,72 @@ contract FunctionalTest {
 }
 "#;
 
+const TREASURY_INVARIANT_TEST: &str = r#"// SPDX-License-Identifier: MIT
+pragma solidity ^0.8.24;
+
+import {TreasuryVault} from "../src/TreasuryVault.sol";
+
+contract InvariantAttacker {
+    receive() external payable {}
+
+    function drain(TreasuryVault vault) external {
+        vault.withdraw(address(this), address(vault).balance);
+    }
+}
+
+contract InvariantTest {
+    TreasuryVault vault;
+
+    receive() external payable {}
+
+    function setUp() public {
+        vault = new TreasuryVault();
+    }
+
+    // Invariant: only the owner may move funds out of the vault.
+    function test_invariant_onlyOwnerCanWithdraw() public payable {
+        vault.deposit{value: 2 ether}();
+        InvariantAttacker attacker = new InvariantAttacker();
+        bool reverted = false;
+        try attacker.drain(vault) {} catch {
+            reverted = true;
+        }
+        if (!reverted) {
+            assert(vault.totalBalance() == 2 ether);
+        }
+    }
+}
+"#;
+
+const TREASURY_FUNCTIONAL_TEST: &str = r#"// SPDX-License-Identifier: MIT
+pragma solidity ^0.8.24;
+
+import {TreasuryVault} from "../src/TreasuryVault.sol";
+
+contract FunctionalTest {
+    TreasuryVault vault;
+
+    receive() external payable {}
+
+    function setUp() public {
+        vault = new TreasuryVault();
+    }
+
+    // Must hold on both the original and the patched contract: deposits are
+    // accepted and the owner can move funds out.
+    function test_depositAccepted() public payable {
+        vault.deposit{value: 1 ether}();
+        assert(vault.totalBalance() == 1 ether);
+    }
+
+    function test_ownerCanWithdraw() public payable {
+        vault.deposit{value: 1 ether}();
+        vault.withdraw(address(this), 1 ether);
+        assert(vault.totalBalance() == 0);
+    }
+}
+"#;
+
 const VAULT_PATCH: &str = r#"// SPDX-License-Identifier: MIT
 pragma solidity ^0.8.24;
 
@@ -2293,6 +2359,60 @@ contract AccountingPool is IAuditTarget {
     function pause() external {
         if (msg.sender != owner) revert NotOwner();
         paused = true;
+    }
+
+    function totalBalance() external view returns (uint256) {
+        return address(this).balance;
+    }
+}
+"#;
+
+const TREASURY_PATCH: &str = r#"// SPDX-License-Identifier: MIT
+pragma solidity ^0.8.24;
+
+interface IAuditTarget {
+    function pause() external;
+    function paused() external view returns (bool);
+}
+
+/// @title TreasuryVault
+/// @notice Demo treasury vault. Anyone may deposit; only the owner may withdraw.
+/// @dev Remediated: withdraw is now owner-only.
+contract TreasuryVault is IAuditTarget {
+    address public owner;
+    bool public paused;
+
+    error NotOwner();
+    error ZeroAddress();
+    error Paused();
+    error InsufficientFunds();
+    error TransferFailed();
+
+    constructor() {
+        owner = msg.sender;
+    }
+
+    function deposit() external payable {
+        if (paused) revert Paused();
+    }
+
+    function withdraw(address to, uint256 amount) external {
+        if (msg.sender != owner) revert NotOwner();
+        if (paused) revert Paused();
+        if (amount > address(this).balance) revert InsufficientFunds();
+        (bool ok,) = payable(to).call{value: amount}("");
+        if (!ok) revert TransferFailed();
+    }
+
+    function pause() external {
+        if (msg.sender != owner) revert NotOwner();
+        paused = true;
+    }
+
+    function transferOwnership(address newOwner) external {
+        if (msg.sender != owner) revert NotOwner();
+        if (newOwner == address(0)) revert ZeroAddress();
+        owner = newOwner;
     }
 
     function totalBalance() external view returns (uint256) {
@@ -2420,6 +2540,16 @@ fn deterministic_bank(agent: &str, kind: &str, target: &str, user: &str) -> Stri
                     "functionalTest": POOL_FUNCTIONAL_TEST
                 })
                 .to_string()
+            } else if target == "treasury-vault" {
+                serde_json::json!({
+                    "title": "Missing owner check on withdraw",
+                    "severity": "high",
+                    "description": "withdraw(to, amount) has no caller check, so any account can drain the full vault balance to any recipient.",
+                    "invariant": "Only the owner can move funds out of the vault",
+                    "testSource": TREASURY_INVARIANT_TEST,
+                    "functionalTest": TREASURY_FUNCTIONAL_TEST
+                })
+                .to_string()
             } else {
                 let (name, source) = custom_target(target, user);
                 let report = crate::agents::deterministic_audit(name, source);
@@ -2445,6 +2575,12 @@ fn deterministic_bank(agent: &str, kind: &str, target: &str, user: &str) -> Stri
                 serde_json::json!({
                     "diff": "--- AccountingPool.sol\n+++ AccountingPool.sol\n@@ withdraw\n-        balances[msg.sender] -= amount;\n-        totalAccounted -= amount;\n+        balances[msg.sender] -= amount + bonus;\n+        totalAccounted -= amount + bonus;\n",
                     "patchedSource": POOL_PATCH
+                })
+                .to_string()
+            } else if target == "treasury-vault" {
+                serde_json::json!({
+                    "diff": "--- TreasuryVault.sol\n+++ TreasuryVault.sol\n@@ withdraw\n+        if (msg.sender != owner) revert NotOwner();\n",
+                    "patchedSource": TREASURY_PATCH
                 })
                 .to_string()
             } else {
@@ -2869,7 +3005,7 @@ pub struct Mission {
 // Presets (benchmark contracts for Mode A)
 // ---------------------------------------------------------------------------
 
-/// Benchmark preset: the two intentionally-buggy demo contracts.
+/// Benchmark preset: the three intentionally-buggy demo contracts.
 #[derive(Serialize, Clone, Debug)]
 #[serde(rename_all = "camelCase")]
 pub struct PresetTarget {
@@ -2988,7 +3124,63 @@ contract AccountingPool is IAuditTarget {
 }
 "#;
 
-/// The two Mode A presets served to API consumers.
+/// `TreasuryVault` — `withdraw` has no owner check.
+pub const TREASURY_VAULT_SOURCE: &str = r#"// SPDX-License-Identifier: MIT
+pragma solidity ^0.8.24;
+
+interface IAuditTarget {
+    function pause() external;
+    function paused() external view returns (bool);
+}
+
+/// @title TreasuryVault
+/// @notice Demo treasury vault. Anyone may deposit; only the owner may withdraw.
+/// Invariant under test: only the owner can move funds out of the vault.
+/// Known issue: withdraw() has no caller check (missing access control).
+contract TreasuryVault is IAuditTarget {
+    address public owner;
+    bool public paused;
+
+    error NotOwner();
+    error ZeroAddress();
+    error Paused();
+    error InsufficientFunds();
+    error TransferFailed();
+
+    constructor() {
+        owner = msg.sender;
+    }
+
+    function deposit() external payable {
+        if (paused) revert Paused();
+    }
+
+    // BUG: missing owner check - any caller can withdraw any amount to any address.
+    function withdraw(address to, uint256 amount) external {
+        if (paused) revert Paused();
+        if (amount > address(this).balance) revert InsufficientFunds();
+        (bool ok,) = payable(to).call{value: amount}("");
+        if (!ok) revert TransferFailed();
+    }
+
+    function pause() external {
+        if (msg.sender != owner) revert NotOwner();
+        paused = true;
+    }
+
+    function transferOwnership(address newOwner) external {
+        if (msg.sender != owner) revert NotOwner();
+        if (newOwner == address(0)) revert ZeroAddress();
+        owner = newOwner;
+    }
+
+    function totalBalance() external view returns (uint256) {
+        return address(this).balance;
+    }
+}
+"#;
+
+/// The three Mode A presets served to API consumers.
 pub fn audit_presets() -> Vec<PresetTarget> {
     vec![
         PresetTarget {
@@ -3006,6 +3198,14 @@ pub fn audit_presets() -> Vec<PresetTarget> {
             known_issue: "withdraw pays amount + 25% bonus but debits only amount".to_string(),
             invariant: "pool balance always covers recorded balances".to_string(),
             source: ACCOUNTING_POOL_SOURCE.to_string(),
+        },
+        PresetTarget {
+            id: "treasury-vault".to_string(),
+            name: "TreasuryVault".to_string(),
+            contract_name: "TreasuryVault".to_string(),
+            known_issue: "withdraw has no owner check".to_string(),
+            invariant: "only the owner can move funds out of the vault".to_string(),
+            source: TREASURY_VAULT_SOURCE.to_string(),
         },
     ]
 }
@@ -4790,6 +4990,7 @@ fn target_id_of(contract_name: &str) -> String {
     match contract_name {
         "AccessControlVault" => "access-control-vault".to_string(),
         "AccountingPool" => "accounting-pool".to_string(),
+        "TreasuryVault" => "treasury-vault".to_string(),
         other => format!("custom:{other}"),
     }
 }
@@ -5183,10 +5384,11 @@ mod tests {
     // --- deterministic banks ---
 
     #[test]
-    fn deterministic_auditor_bank_covers_both_presets() {
+    fn deterministic_auditor_bank_covers_all_presets() {
         for (agent, kind, target) in [
             ("auditor", "audit", "access-control-vault"),
             ("auditor", "audit", "accounting-pool"),
+            ("auditor", "audit", "treasury-vault"),
         ] {
             let raw = deterministic_bank(agent, kind, target, "");
             let v: serde_json::Value = serde_json::from_str(&raw).unwrap();
@@ -5197,6 +5399,21 @@ mod tests {
             );
             assert!(v["functionalTest"].as_str().is_some_and(|s| !s.is_empty()));
         }
+    }
+
+    #[test]
+    fn deterministic_auditor_bank_treasury_vault_targets_withdraw() {
+        let raw = deterministic_bank("auditor", "audit", "treasury-vault", "");
+        let v: serde_json::Value = serde_json::from_str(&raw).unwrap();
+        assert!(v["title"].as_str().unwrap().contains("withdraw"));
+        assert_eq!(v["invariant"].as_str().unwrap(), "Only the owner can move funds out of the vault");
+        let test = v["testSource"].as_str().unwrap();
+        assert!(test.contains("import {TreasuryVault} from \"../src/TreasuryVault.sol\""));
+        assert!(test.contains("test_invariant_onlyOwnerCanWithdraw"));
+        assert!(test.contains("vault.withdraw"));
+        let functional = v["functionalTest"].as_str().unwrap();
+        assert!(functional.contains("test_ownerCanWithdraw"));
+        assert!(functional.contains("test_depositAccepted"));
     }
 
     #[test]
@@ -5211,6 +5428,43 @@ mod tests {
         let v: serde_json::Value = serde_json::from_str(&raw).unwrap();
         let patch = v["patchedSource"].as_str().unwrap();
         assert!(patch.contains("amount + bonus"));
+
+        let raw = deterministic_bank("patcher", "remediate", "treasury-vault", "");
+        let v: serde_json::Value = serde_json::from_str(&raw).unwrap();
+        let patch = v["patchedSource"].as_str().unwrap();
+        // The one-line surgical fix: an owner check at the top of withdraw().
+        assert!(patch.contains("function withdraw(address to, uint256 amount) external {\n        if (msg.sender != owner) revert NotOwner();"));
+        assert!(patch.contains("contract TreasuryVault is IAuditTarget"));
+    }
+
+    #[test]
+    fn audit_presets_serves_three_mode_a_targets() {
+        let presets = audit_presets();
+        let ids: Vec<&str> = presets.iter().map(|p| p.id.as_str()).collect();
+        assert!(ids.contains(&"access-control-vault"));
+        assert!(ids.contains(&"accounting-pool"));
+        assert!(ids.contains(&"treasury-vault"));
+
+        let treasury = presets.iter().find(|p| p.id == "treasury-vault").unwrap();
+        assert_eq!(treasury.name, "TreasuryVault");
+        assert_eq!(treasury.contract_name, "TreasuryVault");
+        assert!(treasury.source.contains("contract TreasuryVault is IAuditTarget"));
+        // The preset serves the buggy source: withdraw has no owner check.
+        assert!(!treasury
+            .source
+            .contains("function withdraw(address to, uint256 amount) external {\n        if (msg.sender != owner)"));
+        // The deterministic patch adds exactly that check.
+        assert!(TREASURY_PATCH.contains("function withdraw(address to, uint256 amount) external {\n        if (msg.sender != owner) revert NotOwner();"));
+        // The invariant test fails on the preset source and holds on the patch.
+        assert!(TREASURY_INVARIANT_TEST.contains("test_invariant_onlyOwnerCanWithdraw"));
+    }
+
+    #[test]
+    fn target_id_of_maps_known_contracts() {
+        assert_eq!(target_id_of("AccessControlVault"), "access-control-vault");
+        assert_eq!(target_id_of("AccountingPool"), "accounting-pool");
+        assert_eq!(target_id_of("TreasuryVault"), "treasury-vault");
+        assert_eq!(target_id_of("CustomThing"), "custom:CustomThing");
     }
 
     #[test]
