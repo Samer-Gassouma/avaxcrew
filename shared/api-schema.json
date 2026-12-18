@@ -1,0 +1,1642 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "MERCURY Backend API",
+    "version": "1.0.0",
+    "description": "Machine-readable contract for the MERCURY backend REST API and WebSocket events (CONTEXT.md section 5). Canonical spec: CONTEXT.md. Amounts in AVAX are decimal strings (wei values exceed the JS safe-integer range and must never be JSON numbers). IDs that originate onchain (taskId, proposalId, onchainMissionId, seq, blockNumber) are integers starting at 1; backend mission ids (m_01) are strings. Every onchain-driven event carries a chain reference with txHash, snowtraceUrl and blockNumber. Sections: x-abi-requirements lists the onchain surface that scripts/check_integration.sh validates against the compiled ABIs; x-contract-event-mapping ties each Solidity event to its REST/WS consumers; x-known-mismatches records the reviewed divergences between Solidity events and shared/types.ts so consumers can work around them."
+  },
+  "servers": [
+    { "url": "http://localhost:8787", "description": "Local backend (default port 8787)" }
+  ],
+  "tags": [
+    { "name": "health", "description": "Liveness and chain status" },
+    { "name": "agents", "description": "Marketplace registry" },
+    { "name": "missions", "description": "Mission lifecycle and event replay" },
+    { "name": "verification", "description": "Deterministic Foundry verification" }
+  ],
+  "paths": {
+    "/api/health": {
+      "get": {
+        "tags": ["health"],
+        "summary": "Backend liveness and chain availability",
+        "responses": {
+          "200": {
+            "description": "Healthy",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/HealthResponse" }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ErrorResponse" }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/status": {
+      "get": {
+        "tags": ["health"],
+        "summary": "Live status: registry agents, balances, contract addresses",
+        "responses": {
+          "200": {
+            "description": "Status snapshot",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/StatusResponse" }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ErrorResponse" }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/agents": {
+      "get": {
+        "tags": ["agents"],
+        "summary": "All registered agents, sorted by reputationScore descending",
+        "responses": {
+          "200": {
+            "description": "Agent list",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/AgentsResponse" }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ErrorResponse" }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/presets": {
+      "get": {
+        "tags": ["missions"],
+        "summary": "Demo preset targets and missions",
+        "responses": {
+          "200": {
+            "description": "Presets",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/PresetsResponse" }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ErrorResponse" }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/missions": {
+      "post": {
+        "tags": ["missions"],
+        "summary": "Create and start a mission (202 Accepted, runs asynchronously)",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/CreateMissionRequest" }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Mission accepted; connect to the returned wsUrl for the live stream",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/CreateMissionAcceptedResponse" }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ErrorResponse" }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ErrorResponse" }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "tags": ["missions"],
+        "summary": "All missions, newest first",
+        "responses": {
+          "200": {
+            "description": "Mission list",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/MissionsResponse" }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ErrorResponse" }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/missions/{id}": {
+      "get": {
+        "tags": ["missions"],
+        "summary": "Single mission by backend id",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string", "pattern": "^m_\\d+$", "example": "m_01" }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Mission",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/Mission" }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ErrorResponse" }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ErrorResponse" }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/missions/{id}/events": {
+      "get": {
+        "tags": ["missions"],
+        "summary": "Event replay for a mission; events are ordered by seq",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string", "pattern": "^m_\\d+$" }
+          },
+          {
+            "name": "after",
+            "in": "query",
+            "required": false,
+            "description": "Return only events with seq greater than this value",
+            "schema": { "type": "integer", "minimum": 0 }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Event list",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/EventsResponse" }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ErrorResponse" }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ErrorResponse" }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/missions/{id}/deliverables": {
+      "get": {
+        "tags": ["missions"],
+        "summary": "Deliverables collected across the mission tasks",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string", "pattern": "^m_\\d+$" }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Deliverable list",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/DeliverablesResponse" }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ErrorResponse" }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ErrorResponse" }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/missions/{id}/ledger": {
+      "get": {
+        "tags": ["missions"],
+        "summary": "Onchain ledger for the mission (Snowtrace links)",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string", "pattern": "^m_\\d+$" }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Ledger entries",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/LedgerResponse" }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ErrorResponse" }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ErrorResponse" }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/verify/forge": {
+      "post": {
+        "tags": ["verification"],
+        "summary": "Run a deterministic Foundry verification in a temp project (real forge test)",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/VerifyForgeRequest" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Verification report",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/VerificationReport" }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable source or test",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ErrorResponse" }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ErrorResponse" }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "AvaxAmount": {
+        "type": "string",
+        "pattern": "^\\d+(\\.\\d+)?$",
+        "description": "Decimal AVAX string. Onchain events carry uint256 wei (1 AVAX = 1e18 wei); wei exceeds the JS safe-integer range so REST/WS always use decimal strings."
+      },
+      "Address": {
+        "type": "string",
+        "pattern": "^0x[a-fA-F0-9]{40}$",
+        "description": "Ethereum address, checksummed where available."
+      },
+      "Bytes32": {
+        "type": "string",
+        "pattern": "^0x[a-fA-F0-9]{64}$",
+        "description": "keccak256 hash of the UTF-8 content (may be 0x00..0 for evidenceHash, never for deliverableHash or specHash)."
+      },
+      "HealthResponse": {
+        "type": "object",
+        "required": ["ok", "chainId"],
+        "properties": {
+          "ok": { "const": true },
+          "chainId": { "type": "integer", "const": 43113, "description": "Avalanche Fuji C-Chain" },
+          "blockNumber": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Latest Fuji block. Absent while the backend runs in flagged chain-offline mode or on the pre-MERCURY skeleton."
+          },
+          "forgeAvailable": {
+            "type": "boolean",
+            "description": "Whether the Foundry binary was found. Absent on the pre-MERCURY skeleton."
+          }
+        }
+      },
+      "ErrorResponse": {
+        "type": "object",
+        "required": ["error"],
+        "properties": {
+          "error": {
+            "type": "object",
+            "required": ["code", "message"],
+            "properties": {
+              "code": { "type": "string" },
+              "message": { "type": "string" }
+            }
+          }
+        }
+      },
+      "AgentInfo": {
+        "type": "object",
+        "required": [
+          "address",
+          "name",
+          "role",
+          "capabilities",
+          "basePriceAvax",
+          "endpoint",
+          "stakeAvax",
+          "completedJobs",
+          "failedJobs",
+          "reputationScore",
+          "totalEarnedAvax",
+          "active",
+          "balanceAvax",
+          "snowtraceUrl"
+        ],
+        "properties": {
+          "address": { "$ref": "#/components/schemas/Address" },
+          "name": { "type": "string" },
+          "role": { "type": "string" },
+          "capabilities": { "type": "string" },
+          "basePriceAvax": { "$ref": "#/components/schemas/AvaxAmount" },
+          "endpoint": { "type": "string" },
+          "stakeAvax": { "$ref": "#/components/schemas/AvaxAmount" },
+          "completedJobs": { "type": "integer", "minimum": 0 },
+          "failedJobs": { "type": "integer", "minimum": 0 },
+          "reputationScore": { "type": "integer", "minimum": 0, "maximum": 1000, "description": "Starts at 100; +10 on pass, -15 on fail." },
+          "totalEarnedAvax": { "$ref": "#/components/schemas/AvaxAmount" },
+          "active": { "type": "boolean" },
+          "balanceAvax": { "$ref": "#/components/schemas/AvaxAmount", "description": "Wallet balance, read from the chain, not from the registry." },
+          "snowtraceUrl": { "type": "string", "format": "uri", "description": "https://testnet.snowtrace.io/address/<address>" }
+        },
+        "description": "Mirrors the MercuryRegistry.Agent struct plus wallet balance and Snowtrace link. The AgentRegistered event omits capabilities and endpoint, so a full AgentInfo must be read via getAgent (see x-known-mismatches)."
+      },
+      "ProposalInfo": {
+        "type": "object",
+        "required": ["proposalId", "taskId", "agent", "agentName", "priceAvax", "proposalHash", "summary", "accepted"],
+        "properties": {
+          "proposalId": { "type": "integer", "minimum": 1 },
+          "taskId": { "type": "integer", "minimum": 1 },
+          "agent": { "$ref": "#/components/schemas/Address" },
+          "agentName": { "type": "string", "description": "Derived backend-side from the registry; not present onchain." },
+          "priceAvax": { "$ref": "#/components/schemas/AvaxAmount" },
+          "proposalHash": { "$ref": "#/components/schemas/Bytes32" },
+          "summary": { "type": "string", "description": "Derived backend-side; not present onchain." },
+          "accepted": {
+            "type": "boolean",
+            "description": "Derived from Task.acceptedProposalId == proposalId; false when carried by proposal.submitted."
+          }
+        }
+      },
+      "CheckResult": {
+        "type": "object",
+        "required": ["name", "passed", "detail"],
+        "properties": {
+          "name": { "type": "string" },
+          "passed": { "type": "boolean" },
+          "detail": { "type": "string" }
+        }
+      },
+      "VerificationReport": {
+        "type": "object",
+        "required": ["taskId", "passed", "kind", "command", "exitCode", "output", "checks", "verificationHash", "notes", "attempt"],
+        "properties": {
+          "taskId": { "type": "integer", "minimum": 1 },
+          "passed": { "type": "boolean" },
+          "kind": { "enum": ["forge", "checks"] },
+          "command": { "type": "string" },
+          "exitCode": { "type": ["integer", "null"] },
+          "output": { "type": "string" },
+          "checks": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/CheckResult" }
+          },
+          "verificationHash": { "$ref": "#/components/schemas/Bytes32", "description": "keccak256 of the report; submitted to verifyAndSettle." },
+          "notes": { "type": "string" },
+          "attempt": { "type": "integer", "minimum": 1, "description": "1-based, matches DeliverableSubmitted.attempt = retryCount + 1." }
+        }
+      },
+      "Deliverable": {
+        "type": "object",
+        "required": ["taskId", "kind", "title", "content", "deliverableHash", "evidenceHash", "attempt"],
+        "properties": {
+          "taskId": { "type": "integer", "minimum": 1 },
+          "kind": { "enum": ["report", "source", "patch", "test", "artifact"] },
+          "title": { "type": "string" },
+          "content": { "type": "string", "description": "Markdown or source code." },
+          "language": { "type": "string" },
+          "deliverableHash": { "$ref": "#/components/schemas/Bytes32", "description": "Must be non-zero onchain (submitDeliverable reverts EmptyHash)." },
+          "evidenceHash": { "$ref": "#/components/schemas/Bytes32", "description": "May be 0x00..0 onchain." },
+          "attempt": { "type": "integer", "minimum": 1 }
+        }
+      },
+      "Finding": {
+        "type": "object",
+        "required": ["id", "title", "severity", "description", "invariant", "proven", "remediated"],
+        "properties": {
+          "id": { "type": "string" },
+          "title": { "type": "string" },
+          "severity": { "$ref": "#/components/schemas/Severity" },
+          "description": { "type": "string" },
+          "invariant": { "type": "string" },
+          "proven": { "type": "boolean", "description": "Proven by a failing forge test against the unmodified contract." },
+          "remediated": { "type": "boolean" }
+        }
+      },
+      "Severity": { "enum": ["critical", "high", "medium", "low", "info"] },
+      "TaskStatus": {
+        "enum": ["None", "Open", "Assigned", "Submitted", "Completed", "Failed", "Cancelled"],
+        "description": "Mirrors MercuryEscrow.TaskStatus (index = enum value). The API never emits \"None\" (it is the zero value of an unknown task id in raw struct reads); the backend filters it out."
+      },
+      "TaskKind": { "enum": ["research", "audit", "develop", "remediate", "verify"] },
+      "TaskInfo": {
+        "type": "object",
+        "required": [
+          "taskId",
+          "missionId",
+          "title",
+          "kind",
+          "status",
+          "verifier",
+          "specialist",
+          "priceAvax",
+          "maxBudgetAvax",
+          "maxRetries",
+          "retryCount",
+          "proposals",
+          "deliverables",
+          "verifications"
+        ],
+        "properties": {
+          "taskId": { "type": "integer", "minimum": 1 },
+          "missionId": { "type": "integer", "minimum": 1 },
+          "title": { "type": "string" },
+          "kind": { "$ref": "#/components/schemas/TaskKind" },
+          "status": { "$ref": "#/components/schemas/TaskStatus" },
+          "verifier": { "$ref": "#/components/schemas/Address" },
+          "specialist": { "type": ["string", "null"], "pattern": "^0x[a-fA-F0-9]{40}$", "description": "Null until a proposal is accepted." },
+          "priceAvax": { "type": ["string", "null"], "pattern": "^\\d+(\\.\\d+)?$" },
+          "maxBudgetAvax": { "$ref": "#/components/schemas/AvaxAmount" },
+          "maxRetries": { "type": "integer", "minimum": 0, "maximum": 255, "description": "uint8 onchain; 0 means a single failure is terminal." },
+          "retryCount": { "type": "integer", "minimum": 0, "maximum": 255 },
+          "proposals": { "type": "array", "items": { "$ref": "#/components/schemas/ProposalInfo" } },
+          "deliverables": { "type": "array", "items": { "$ref": "#/components/schemas/Deliverable" } },
+          "verifications": { "type": "array", "items": { "$ref": "#/components/schemas/VerificationReport" } }
+        },
+        "description": "Does not expose specHash, acceptedProposalId, deliverableHash, evidenceHash, verificationHash or verificationNotes although the onchain Task struct and TaskCreated/TaskSettled events carry them (see x-known-mismatches)."
+      },
+      "LedgerEntry": {
+        "type": "object",
+        "required": ["step", "txHash", "snowtraceUrl", "blockNumber", "from", "to", "valueAvax", "timestamp"],
+        "properties": {
+          "step": { "$ref": "#/components/schemas/MercuryEventType" },
+          "txHash": { "$ref": "#/components/schemas/Bytes32" },
+          "snowtraceUrl": { "type": "string", "format": "uri", "description": "https://testnet.snowtrace.io/tx/<txHash>" },
+          "blockNumber": { "type": ["integer", "null"], "minimum": 1 },
+          "from": { "$ref": "#/components/schemas/Address" },
+          "to": { "type": ["string", "null"], "pattern": "^0x[a-fA-F0-9]{40}$" },
+          "valueAvax": { "$ref": "#/components/schemas/AvaxAmount" },
+          "timestamp": { "type": "string", "format": "date-time" }
+        }
+      },
+      "MissionPhase": {
+        "enum": ["created", "planning", "bidding", "executing", "verifying", "remediating", "settling", "completed", "refunded", "error"],
+        "description": "Backend-side lifecycle; finer than the onchain state."
+      },
+      "MissionMode": { "enum": ["audit", "mission"] },
+      "MissionResult": {
+        "type": "object",
+        "required": ["summary", "spentAvax", "refundedAvax"],
+        "properties": {
+          "summary": { "type": "string" },
+          "spentAvax": { "$ref": "#/components/schemas/AvaxAmount" },
+          "refundedAvax": { "$ref": "#/components/schemas/AvaxAmount" }
+        }
+      },
+      "Mission": {
+        "type": "object",
+        "required": [
+          "id",
+          "onchainMissionId",
+          "mode",
+          "title",
+          "prompt",
+          "budgetAvax",
+          "phase",
+          "targetId",
+          "tasks",
+          "findings",
+          "ledger",
+          "result",
+          "error",
+          "createdAt",
+          "updatedAt"
+        ],
+        "properties": {
+          "id": { "type": "string", "pattern": "^m_\\d+$", "example": "m_01" },
+          "onchainMissionId": { "type": ["integer", "null"], "minimum": 1, "description": "Null until the backend broadcasts createMission (chain-offline mode)." },
+          "mode": { "$ref": "#/components/schemas/MissionMode" },
+          "title": { "type": "string" },
+          "prompt": { "type": "string", "description": "Backend-only; onchain only the keccak256 missionHash of this content is stored." },
+          "budgetAvax": { "$ref": "#/components/schemas/AvaxAmount" },
+          "phase": { "$ref": "#/components/schemas/MissionPhase" },
+          "targetId": { "type": ["string", "null"], "description": "Audit preset id (access-control-vault | accounting-pool) or null." },
+          "tasks": { "type": "array", "items": { "$ref": "#/components/schemas/TaskInfo" } },
+          "findings": { "type": "array", "items": { "$ref": "#/components/schemas/Finding" } },
+          "ledger": { "type": "array", "items": { "$ref": "#/components/schemas/LedgerEntry" } },
+          "result": { "type": ["object", "null"], "$ref": "#/components/schemas/MissionResult" },
+          "error": { "type": ["string", "null"] },
+          "createdAt": { "type": "string", "format": "date-time" },
+          "updatedAt": { "type": "string", "format": "date-time" }
+        },
+        "description": "The onchain Mission struct also carries buyer and deadline (see x-known-mismatches); the backend should expose them (optionally) for the dashboard."
+      },
+      "CreateMissionRequest": {
+        "type": "object",
+        "required": ["mode", "prompt", "budgetAvax"],
+        "properties": {
+          "mode": { "$ref": "#/components/schemas/MissionMode" },
+          "title": { "type": "string" },
+          "prompt": { "type": "string" },
+          "budgetAvax": { "$ref": "#/components/schemas/AvaxAmount", "description": "Must be > 0; becomes createMission msg.value." },
+          "targetId": { "type": "string", "description": "Audit mode: preset id (access-control-vault | accounting-pool); omit when source is given." },
+          "source": { "type": "string", "description": "Audit mode: custom Solidity source." },
+          "maxRetries": { "type": "integer", "minimum": 0, "maximum": 255 },
+          "deadlineMinutes": { "type": "integer", "minimum": 1, "description": "Converted to a unix deadline > block.timestamp for createMission." }
+        }
+      },
+      "StatusResponse": {
+        "type": "object",
+        "required": ["ok", "chainId", "network", "rpcUrl", "registryAddress", "escrowAddress", "escrowBalanceAvax", "contractsDeployed", "forgeAvailable", "llmProvider", "agents"],
+        "properties": {
+          "ok": { "type": "boolean" },
+          "chainId": { "type": "integer", "const": 43113 },
+          "network": { "const": "avalanche-fuji" },
+          "rpcUrl": { "type": "string", "format": "uri", "description": "https://api.avax-test.network/ext/bc/C/rpc" },
+          "registryAddress": { "type": ["string", "null"], "pattern": "^0x[a-fA-F0-9]{40}$" },
+          "escrowAddress": { "type": ["string", "null"], "pattern": "^0x[a-fA-F0-9]{40}$" },
+          "escrowBalanceAvax": { "$ref": "#/components/schemas/AvaxAmount" },
+          "contractsDeployed": { "type": "boolean", "description": "False when the backend runs in flagged chain-offline mode." },
+          "forgeAvailable": { "type": "boolean" },
+          "llmProvider": { "type": "string" },
+          "agents": { "type": "array", "items": { "$ref": "#/components/schemas/AgentInfo" } }
+        }
+      },
+      "PresetTarget": {
+        "type": "object",
+        "required": ["id", "name", "contractName", "file", "knownIssue", "invariant", "source"],
+        "properties": {
+          "id": { "type": "string" },
+          "name": { "type": "string" },
+          "contractName": { "type": "string" },
+          "file": { "type": "string" },
+          "knownIssue": { "type": "string" },
+          "invariant": { "type": "string" },
+          "source": { "type": "string" }
+        }
+      },
+      "MissionPreset": {
+        "type": "object",
+        "required": ["id", "mode", "title", "prompt", "budgetAvax"],
+        "properties": {
+          "id": { "type": "string" },
+          "mode": { "$ref": "#/components/schemas/MissionMode" },
+          "title": { "type": "string" },
+          "prompt": { "type": "string" },
+          "budgetAvax": { "$ref": "#/components/schemas/AvaxAmount" },
+          "targetId": { "type": "string" }
+        }
+      },
+      "VerifyForgeRequest": {
+        "type": "object",
+        "required": ["source", "test"],
+        "properties": {
+          "source": { "type": "string", "description": "Solidity source under test." },
+          "test": { "type": "string", "description": "Foundry invariant test source." },
+          "contractName": { "type": "string" }
+        }
+      },
+      "AgentsResponse": {
+        "type": "object",
+        "required": ["agents"],
+        "properties": {
+          "agents": { "type": "array", "items": { "$ref": "#/components/schemas/AgentInfo" }, "description": "Sorted by reputationScore descending." }
+        }
+      },
+      "PresetsResponse": {
+        "type": "object",
+        "required": ["targets", "missions"],
+        "properties": {
+          "targets": { "type": "array", "items": { "$ref": "#/components/schemas/PresetTarget" } },
+          "missions": { "type": "array", "items": { "$ref": "#/components/schemas/MissionPreset" } }
+        }
+      },
+      "CreateMissionAcceptedResponse": {
+        "type": "object",
+        "required": ["missionId", "wsUrl"],
+        "properties": {
+          "missionId": { "type": "string", "pattern": "^m_\\d+$" },
+          "wsUrl": { "type": "string", "description": "/ws/missions/<missionId>" }
+        }
+      },
+      "MissionsResponse": {
+        "type": "object",
+        "required": ["missions"],
+        "properties": {
+          "missions": { "type": "array", "items": { "$ref": "#/components/schemas/Mission" }, "description": "Newest first." }
+        }
+      },
+      "EventsResponse": {
+        "type": "object",
+        "required": ["events"],
+        "properties": {
+          "events": { "type": "array", "items": { "$ref": "#/components/schemas/MercuryEvent" }, "description": "Ordered by seq; a replay after ?after=<seq> returns strictly newer events." }
+        }
+      },
+      "DeliverablesResponse": {
+        "type": "object",
+        "required": ["deliverables"],
+        "properties": {
+          "deliverables": { "type": "array", "items": { "$ref": "#/components/schemas/Deliverable" } }
+        }
+      },
+      "LedgerResponse": {
+        "type": "object",
+        "required": ["ledger"],
+        "properties": {
+          "ledger": { "type": "array", "items": { "$ref": "#/components/schemas/LedgerEntry" } }
+        }
+      },
+      "ChainRef": {
+        "type": "object",
+        "required": ["txHash", "snowtraceUrl", "blockNumber"],
+        "properties": {
+          "txHash": { "$ref": "#/components/schemas/Bytes32" },
+          "snowtraceUrl": { "type": "string", "format": "uri" },
+          "blockNumber": { "type": ["integer", "null"], "minimum": 1 }
+        },
+        "description": "Present on every event caused by an onchain transaction."
+      },
+      "EventActor": {
+        "enum": ["buyer", "researcher", "developer", "verifier", "system"],
+        "description": "Wallet role that produced the event, or \"system\" for backend-generated steps."
+      },
+      "MercuryEventType": {
+        "enum": [
+          "mission.created",
+          "mission.planned",
+          "agent.discovered",
+          "task.created",
+          "proposal.submitted",
+          "proposal.accepted",
+          "task.started",
+          "agent.log",
+          "deliverable.submitted",
+          "verification.output",
+          "verification.completed",
+          "finding.reported",
+          "remediation.proposed",
+          "task.retry",
+          "task.settled",
+          "reputation.updated",
+          "budget.refunded",
+          "mission.completed",
+          "mission.error"
+        ]
+      },
+      "MercuryEventBase": {
+        "type": "object",
+        "required": ["seq", "missionId", "type", "timestamp", "actor", "message", "data"],
+        "properties": {
+          "seq": { "type": "integer", "minimum": 1, "description": "Strictly increasing per mission; drives replay via ?after=." },
+          "missionId": { "type": "string", "pattern": "^m_\\d+$" },
+          "type": { "$ref": "#/components/schemas/MercuryEventType" },
+          "timestamp": { "type": "string", "format": "date-time" },
+          "actor": { "$ref": "#/components/schemas/EventActor" },
+          "message": { "type": "string" },
+          "taskId": { "type": "integer", "minimum": 1 },
+          "chain": { "$ref": "#/components/schemas/ChainRef" },
+          "data": { "type": "object" }
+        }
+      },
+      "MissionCreatedPayload": {
+        "type": "object",
+        "required": ["mode", "title", "budgetAvax", "onchainMissionId"],
+        "properties": {
+          "mode": { "$ref": "#/components/schemas/MissionMode" },
+          "title": { "type": "string" },
+          "budgetAvax": { "$ref": "#/components/schemas/AvaxAmount" },
+          "onchainMissionId": { "type": ["integer", "null"], "minimum": 1 }
+        },
+        "description": "Backed onchain by MissionCreated(missionId, buyer, title, missionHash, budgetWei, deadline)."
+      },
+      "PlannedTask": {
+        "type": "object",
+        "required": ["title", "kind", "maxBudgetAvax", "maxRetries"],
+        "properties": {
+          "title": { "type": "string" },
+          "kind": { "$ref": "#/components/schemas/TaskKind" },
+          "maxBudgetAvax": { "$ref": "#/components/schemas/AvaxAmount" },
+          "maxRetries": { "type": "integer", "minimum": 0, "maximum": 255 }
+        }
+      },
+      "MissionPlannedPayload": {
+        "type": "object",
+        "required": ["tasks"],
+        "properties": {
+          "tasks": { "type": "array", "items": { "$ref": "#/components/schemas/PlannedTask" } }
+        }
+      },
+      "AgentDiscoveredPayload": {
+        "type": "object",
+        "required": ["agents"],
+        "properties": {
+          "agents": { "type": "array", "items": { "$ref": "#/components/schemas/AgentInfo" } }
+        }
+      },
+      "TaskCreatedPayload": {
+        "type": "object",
+        "required": ["taskId", "title", "kind", "verifier", "maxBudgetAvax", "maxRetries"],
+        "properties": {
+          "taskId": { "type": "integer", "minimum": 1 },
+          "title": { "type": "string" },
+          "kind": { "$ref": "#/components/schemas/TaskKind" },
+          "verifier": { "$ref": "#/components/schemas/Address" },
+          "maxBudgetAvax": { "$ref": "#/components/schemas/AvaxAmount" },
+          "maxRetries": { "type": "integer", "minimum": 0, "maximum": 255 }
+        },
+        "description": "Backed onchain by TaskCreated(taskId, missionId, verifier, specHash, maxBudgetWei, maxRetries). The onchain specHash is not surfaced by the API (see x-known-mismatches)."
+      },
+      "ProposalAcceptedPayload": {
+        "type": "object",
+        "required": ["taskId", "proposalId", "specialist", "priceAvax"],
+        "properties": {
+          "taskId": { "type": "integer", "minimum": 1 },
+          "proposalId": { "type": "integer", "minimum": 1 },
+          "specialist": { "$ref": "#/components/schemas/Address" },
+          "priceAvax": { "$ref": "#/components/schemas/AvaxAmount" }
+        },
+        "description": "Backed onchain by ProposalAccepted(taskId, proposalId, specialist, priceWei)."
+      },
+      "TaskStartedPayload": {
+        "type": "object",
+        "required": ["taskId", "specialist", "attempt"],
+        "properties": {
+          "taskId": { "type": "integer", "minimum": 1 },
+          "specialist": { "$ref": "#/components/schemas/Address" },
+          "attempt": { "type": "integer", "minimum": 1 }
+        }
+      },
+      "AgentLogPayload": {
+        "type": "object",
+        "required": ["level", "text"],
+        "properties": {
+          "taskId": { "type": "integer", "minimum": 1 },
+          "level": { "enum": ["info", "warn", "error"] },
+          "text": { "type": "string" }
+        }
+      },
+      "VerificationOutputPayload": {
+        "type": "object",
+        "required": ["taskId", "attempt", "chunk"],
+        "properties": {
+          "taskId": { "type": "integer", "minimum": 1 },
+          "attempt": { "type": "integer", "minimum": 1 },
+          "chunk": { "type": "string", "description": "Streamed forge / check output." }
+        }
+      },
+      "RemediationProposedPayload": {
+        "type": "object",
+        "required": ["taskId", "findingId", "diff", "patchedSource"],
+        "properties": {
+          "taskId": { "type": "integer", "minimum": 1 },
+          "findingId": { "type": "string" },
+          "diff": { "type": "string" },
+          "patchedSource": { "type": "string" }
+        }
+      },
+      "TaskRetryPayload": {
+        "type": "object",
+        "required": ["taskId", "retryCount", "maxRetries"],
+        "properties": {
+          "taskId": { "type": "integer", "minimum": 1 },
+          "retryCount": { "type": "integer", "minimum": 0, "maximum": 255 },
+          "maxRetries": { "type": "integer", "minimum": 0, "maximum": 255 }
+        },
+        "description": "Backed onchain by TaskRetryRequested(taskId, specialist, retryCount, maxRetries). Only emitted while retryCount < maxRetries and before the mission deadline; otherwise the task fails."
+      },
+      "TaskSettledPayload": {
+        "type": "object",
+        "required": ["taskId", "specialist", "passed", "paidAvax"],
+        "properties": {
+          "taskId": { "type": "integer", "minimum": 1 },
+          "specialist": { "$ref": "#/components/schemas/Address" },
+          "passed": { "type": "boolean" },
+          "paidAvax": { "$ref": "#/components/schemas/AvaxAmount", "description": "0 on failure (price returned to the mission budget)." }
+        },
+        "description": "Backed onchain by TaskSettled(taskId, missionId, specialist, passed, paidWei, verificationHash, notes); verificationHash and notes flow through verification.completed instead."
+      },
+      "ReputationUpdatedPayload": {
+        "type": "object",
+        "required": ["agent", "reputationScore", "completedJobs", "failedJobs"],
+        "properties": {
+          "agent": { "$ref": "#/components/schemas/Address" },
+          "reputationScore": { "type": "integer", "minimum": 0, "maximum": 1000 },
+          "completedJobs": { "type": "integer", "minimum": 0 },
+          "failedJobs": { "type": "integer", "minimum": 0 }
+        },
+        "description": "Backed onchain by JobOutcomeRecorded(agent, passed, earnedWei, reputationScore, completedJobs, failedJobs); totalEarnedWei is only readable via getAgent."
+      },
+      "BudgetRefundedPayload": {
+        "type": "object",
+        "required": ["onchainMissionId", "amountAvax"],
+        "properties": {
+          "onchainMissionId": { "type": "integer", "minimum": 1 },
+          "amountAvax": { "$ref": "#/components/schemas/AvaxAmount" }
+        },
+        "description": "Backed onchain by BudgetRefunded(missionId, buyer, amountWei)."
+      },
+      "MissionCompletedPayload": {
+        "type": "object",
+        "required": ["summary", "spentAvax", "refundedAvax"],
+        "properties": {
+          "summary": { "type": "string" },
+          "spentAvax": { "$ref": "#/components/schemas/AvaxAmount" },
+          "refundedAvax": { "$ref": "#/components/schemas/AvaxAmount" }
+        }
+      },
+      "MissionErrorPayload": {
+        "type": "object",
+        "required": ["error"],
+        "properties": {
+          "error": { "type": "string" }
+        }
+      },
+      "MercuryEventMissionCreated": {
+        "allOf": [
+          { "$ref": "#/components/schemas/MercuryEventBase" },
+          {
+            "type": "object",
+            "required": ["type", "data"],
+            "properties": {
+              "type": { "const": "mission.created" },
+              "data": { "$ref": "#/components/schemas/MissionCreatedPayload" }
+            }
+          }
+        ]
+      },
+      "MercuryEventMissionPlanned": {
+        "allOf": [
+          { "$ref": "#/components/schemas/MercuryEventBase" },
+          {
+            "type": "object",
+            "required": ["type", "data"],
+            "properties": {
+              "type": { "const": "mission.planned" },
+              "data": { "$ref": "#/components/schemas/MissionPlannedPayload" }
+            }
+          }
+        ]
+      },
+      "MercuryEventAgentDiscovered": {
+        "allOf": [
+          { "$ref": "#/components/schemas/MercuryEventBase" },
+          {
+            "type": "object",
+            "required": ["type", "data"],
+            "properties": {
+              "type": { "const": "agent.discovered" },
+              "data": { "$ref": "#/components/schemas/AgentDiscoveredPayload" }
+            }
+          }
+        ]
+      },
+      "MercuryEventTaskCreated": {
+        "allOf": [
+          { "$ref": "#/components/schemas/MercuryEventBase" },
+          {
+            "type": "object",
+            "required": ["type", "data"],
+            "properties": {
+              "type": { "const": "task.created" },
+              "data": { "$ref": "#/components/schemas/TaskCreatedPayload" }
+            }
+          }
+        ]
+      },
+      "MercuryEventProposalSubmitted": {
+        "allOf": [
+          { "$ref": "#/components/schemas/MercuryEventBase" },
+          {
+            "type": "object",
+            "required": ["type", "data"],
+            "properties": {
+              "type": { "const": "proposal.submitted" },
+              "data": { "$ref": "#/components/schemas/ProposalInfo", "description": "Full ProposalInfo with accepted=false." }
+            }
+          }
+        ]
+      },
+      "MercuryEventProposalAccepted": {
+        "allOf": [
+          { "$ref": "#/components/schemas/MercuryEventBase" },
+          {
+            "type": "object",
+            "required": ["type", "data"],
+            "properties": {
+              "type": { "const": "proposal.accepted" },
+              "data": { "$ref": "#/components/schemas/ProposalAcceptedPayload" }
+            }
+          }
+        ]
+      },
+      "MercuryEventTaskStarted": {
+        "allOf": [
+          { "$ref": "#/components/schemas/MercuryEventBase" },
+          {
+            "type": "object",
+            "required": ["type", "data"],
+            "properties": {
+              "type": { "const": "task.started" },
+              "data": { "$ref": "#/components/schemas/TaskStartedPayload" }
+            }
+          }
+        ]
+      },
+      "MercuryEventAgentLog": {
+        "allOf": [
+          { "$ref": "#/components/schemas/MercuryEventBase" },
+          {
+            "type": "object",
+            "required": ["type", "data"],
+            "properties": {
+              "type": { "const": "agent.log" },
+              "data": { "$ref": "#/components/schemas/AgentLogPayload" }
+            }
+          }
+        ]
+      },
+      "MercuryEventDeliverableSubmitted": {
+        "allOf": [
+          { "$ref": "#/components/schemas/MercuryEventBase" },
+          {
+            "type": "object",
+            "required": ["type", "data"],
+            "properties": {
+              "type": { "const": "deliverable.submitted" },
+              "data": { "$ref": "#/components/schemas/Deliverable" }
+            }
+          }
+        ]
+      },
+      "MercuryEventVerificationOutput": {
+        "allOf": [
+          { "$ref": "#/components/schemas/MercuryEventBase" },
+          {
+            "type": "object",
+            "required": ["type", "data"],
+            "properties": {
+              "type": { "const": "verification.output" },
+              "data": { "$ref": "#/components/schemas/VerificationOutputPayload" }
+            }
+          }
+        ]
+      },
+      "MercuryEventVerificationCompleted": {
+        "allOf": [
+          { "$ref": "#/components/schemas/MercuryEventBase" },
+          {
+            "type": "object",
+            "required": ["type", "data"],
+            "properties": {
+              "type": { "const": "verification.completed" },
+              "data": { "$ref": "#/components/schemas/VerificationReport" }
+            }
+          }
+        ]
+      },
+      "MercuryEventFindingReported": {
+        "allOf": [
+          { "$ref": "#/components/schemas/MercuryEventBase" },
+          {
+            "type": "object",
+            "required": ["type", "data"],
+            "properties": {
+              "type": { "const": "finding.reported" },
+              "data": { "$ref": "#/components/schemas/Finding" }
+            }
+          }
+        ]
+      },
+      "MercuryEventRemediationProposed": {
+        "allOf": [
+          { "$ref": "#/components/schemas/MercuryEventBase" },
+          {
+            "type": "object",
+            "required": ["type", "data"],
+            "properties": {
+              "type": { "const": "remediation.proposed" },
+              "data": { "$ref": "#/components/schemas/RemediationProposedPayload" }
+            }
+          }
+        ]
+      },
+      "MercuryEventTaskRetry": {
+        "allOf": [
+          { "$ref": "#/components/schemas/MercuryEventBase" },
+          {
+            "type": "object",
+            "required": ["type", "data"],
+            "properties": {
+              "type": { "const": "task.retry" },
+              "data": { "$ref": "#/components/schemas/TaskRetryPayload" }
+            }
+          }
+        ]
+      },
+      "MercuryEventTaskSettled": {
+        "allOf": [
+          { "$ref": "#/components/schemas/MercuryEventBase" },
+          {
+            "type": "object",
+            "required": ["type", "data"],
+            "properties": {
+              "type": { "const": "task.settled" },
+              "data": { "$ref": "#/components/schemas/TaskSettledPayload" }
+            }
+          }
+        ]
+      },
+      "MercuryEventReputationUpdated": {
+        "allOf": [
+          { "$ref": "#/components/schemas/MercuryEventBase" },
+          {
+            "type": "object",
+            "required": ["type", "data"],
+            "properties": {
+              "type": { "const": "reputation.updated" },
+              "data": { "$ref": "#/components/schemas/ReputationUpdatedPayload" }
+            }
+          }
+        ]
+      },
+      "MercuryEventBudgetRefunded": {
+        "allOf": [
+          { "$ref": "#/components/schemas/MercuryEventBase" },
+          {
+            "type": "object",
+            "required": ["type", "data"],
+            "properties": {
+              "type": { "const": "budget.refunded" },
+              "data": { "$ref": "#/components/schemas/BudgetRefundedPayload" }
+            }
+          }
+        ]
+      },
+      "MercuryEventMissionCompleted": {
+        "allOf": [
+          { "$ref": "#/components/schemas/MercuryEventBase" },
+          {
+            "type": "object",
+            "required": ["type", "data"],
+            "properties": {
+              "type": { "const": "mission.completed" },
+              "data": { "$ref": "#/components/schemas/MissionCompletedPayload" }
+            }
+          }
+        ]
+      },
+      "MercuryEventMissionError": {
+        "allOf": [
+          { "$ref": "#/components/schemas/MercuryEventBase" },
+          {
+            "type": "object",
+            "required": ["type", "data"],
+            "properties": {
+              "type": { "const": "mission.error" },
+              "data": { "$ref": "#/components/schemas/MissionErrorPayload" }
+            }
+          }
+        ]
+      },
+      "MercuryEvent": {
+        "oneOf": [
+          { "$ref": "#/components/schemas/MercuryEventMissionCreated" },
+          { "$ref": "#/components/schemas/MercuryEventMissionPlanned" },
+          { "$ref": "#/components/schemas/MercuryEventAgentDiscovered" },
+          { "$ref": "#/components/schemas/MercuryEventTaskCreated" },
+          { "$ref": "#/components/schemas/MercuryEventProposalSubmitted" },
+          { "$ref": "#/components/schemas/MercuryEventProposalAccepted" },
+          { "$ref": "#/components/schemas/MercuryEventTaskStarted" },
+          { "$ref": "#/components/schemas/MercuryEventAgentLog" },
+          { "$ref": "#/components/schemas/MercuryEventDeliverableSubmitted" },
+          { "$ref": "#/components/schemas/MercuryEventVerificationOutput" },
+          { "$ref": "#/components/schemas/MercuryEventVerificationCompleted" },
+          { "$ref": "#/components/schemas/MercuryEventFindingReported" },
+          { "$ref": "#/components/schemas/MercuryEventRemediationProposed" },
+          { "$ref": "#/components/schemas/MercuryEventTaskRetry" },
+          { "$ref": "#/components/schemas/MercuryEventTaskSettled" },
+          { "$ref": "#/components/schemas/MercuryEventReputationUpdated" },
+          { "$ref": "#/components/schemas/MercuryEventBudgetRefunded" },
+          { "$ref": "#/components/schemas/MercuryEventMissionCompleted" },
+          { "$ref": "#/components/schemas/MercuryEventMissionError" }
+        ],
+        "discriminator": {
+          "propertyName": "type",
+          "mapping": {
+            "mission.created": "#/components/schemas/MercuryEventMissionCreated",
+            "mission.planned": "#/components/schemas/MercuryEventMissionPlanned",
+            "agent.discovered": "#/components/schemas/MercuryEventAgentDiscovered",
+            "task.created": "#/components/schemas/MercuryEventTaskCreated",
+            "proposal.submitted": "#/components/schemas/MercuryEventProposalSubmitted",
+            "proposal.accepted": "#/components/schemas/MercuryEventProposalAccepted",
+            "task.started": "#/components/schemas/MercuryEventTaskStarted",
+            "agent.log": "#/components/schemas/MercuryEventAgentLog",
+            "deliverable.submitted": "#/components/schemas/MercuryEventDeliverableSubmitted",
+            "verification.output": "#/components/schemas/MercuryEventVerificationOutput",
+            "verification.completed": "#/components/schemas/MercuryEventVerificationCompleted",
+            "finding.reported": "#/components/schemas/MercuryEventFindingReported",
+            "remediation.proposed": "#/components/schemas/MercuryEventRemediationProposed",
+            "task.retry": "#/components/schemas/MercuryEventTaskRetry",
+            "task.settled": "#/components/schemas/MercuryEventTaskSettled",
+            "reputation.updated": "#/components/schemas/MercuryEventReputationUpdated",
+            "budget.refunded": "#/components/schemas/MercuryEventBudgetRefunded",
+            "mission.completed": "#/components/schemas/MercuryEventMissionCompleted",
+            "mission.error": "#/components/schemas/MercuryEventMissionError"
+          }
+        }
+      },
+      "WsSnapshotData": {
+        "type": "object",
+        "required": ["mission", "events"],
+        "properties": {
+          "mission": { "$ref": "#/components/schemas/Mission" },
+          "events": { "type": "array", "items": { "$ref": "#/components/schemas/MercuryEvent" } }
+        }
+      },
+      "WsDoneData": {
+        "type": "object",
+        "required": ["missionId"],
+        "properties": {
+          "missionId": { "type": "string", "pattern": "^m_\\d+$" }
+        }
+      },
+      "WsServerMessage": {
+        "oneOf": [
+          {
+            "type": "object",
+            "required": ["event", "data"],
+            "properties": {
+              "event": { "const": "snapshot" },
+              "data": { "$ref": "#/components/schemas/WsSnapshotData" }
+            }
+          },
+          {
+            "type": "object",
+            "required": ["event", "data"],
+            "properties": {
+              "event": { "const": "mercury" },
+              "data": { "$ref": "#/components/schemas/MercuryEvent" }
+            }
+          },
+          {
+            "type": "object",
+            "required": ["event", "data"],
+            "properties": {
+              "event": { "const": "done" },
+              "data": { "$ref": "#/components/schemas/WsDoneData" }
+            }
+          }
+        ],
+        "discriminator": {
+          "propertyName": "event",
+          "mapping": {
+            "snapshot": "#/components/schemas/WsSnapshotData",
+            "mercury": "#/components/schemas/MercuryEvent",
+            "done": "#/components/schemas/WsDoneData"
+          }
+        },
+        "description": "Server-to-client messages on /ws/missions/{id}. On connect the server sends snapshot, then one mercury per event in seq order, then done after the terminal event (mission.completed or mission.error); the socket stays open for late readers."
+      }
+    }
+  },
+  "x-websockets": {
+    "/ws/missions/{id}": {
+      "protocol": "websocket",
+      "description": "Live mission stream. On connect: { event: \"snapshot\", data: { mission, events } }. Then { event: \"mercury\", data: MercuryEvent } per update. After a terminal event (mission.completed or mission.error): { event: \"done\", data: { missionId } }, socket kept open.",
+      "serverMessages": { "$ref": "#/components/schemas/WsServerMessage" }
+    },
+    "/ws/events": {
+      "protocol": "websocket",
+      "description": "Optional global feed streaming every MercuryEvent of every mission for the marketplace activity panel.",
+      "serverMessages": {
+        "oneOf": [
+          {
+            "type": "object",
+            "required": ["event", "data"],
+            "properties": {
+              "event": { "const": "mercury" },
+              "data": { "$ref": "#/components/schemas/MercuryEvent" }
+            }
+          }
+        ]
+      }
+    }
+  },
+  "x-abi-requirements": {
+    "description": "Minimum onchain surface that scripts/check_integration.sh validates against the compiled ABIs (contracts/out/<Contract>.sol/<Contract>.json).",
+    "MercuryRegistry": {
+      "functions": [
+        "registerAgent",
+        "registerAgentFor",
+        "updateAgent",
+        "deactivateAgent",
+        "recordJobOutcome",
+        "setEscrow",
+        "transferOwnership",
+        "getAgent",
+        "getAllAgents",
+        "getAgentAddresses",
+        "isActiveAgent",
+        "agentCount",
+        "owner",
+        "escrow"
+      ],
+      "events": [
+        "AgentRegistered",
+        "AgentUpdated",
+        "AgentDeactivated",
+        "JobOutcomeRecorded",
+        "EscrowAuthorized",
+        "OwnershipTransferred"
+      ]
+    },
+    "MercuryEscrow": {
+      "functions": [
+        "createMission",
+        "createTask",
+        "submitProposal",
+        "acceptProposal",
+        "submitDeliverable",
+        "verifyAndSettle",
+        "refundUnusedBudget",
+        "getMission",
+        "getTask",
+        "getProposal",
+        "getMissionTasks",
+        "getTaskProposals",
+        "availableBudget",
+        "escrowBalance",
+        "registry",
+        "missionCount",
+        "taskCount",
+        "proposalCount"
+      ],
+      "events": [
+        "MissionCreated",
+        "TaskCreated",
+        "ProposalSubmitted",
+        "ProposalAccepted",
+        "DeliverableSubmitted",
+        "TaskSettled",
+        "TaskRetryRequested",
+        "TaskCancelled",
+        "BudgetRefunded"
+      ]
+    }
+  },
+  "x-contract-event-mapping": {
+    "description": "How each Solidity event feeds the REST/WS surface. amount fields arrive as wei uint256 onchain and as decimal AVAX strings in the API.",
+    "events": [
+      {
+        "contract": "MercuryRegistry",
+        "event": "AgentRegistered(agentAddress, name, role, basePriceWei, stakeWei)",
+        "feeds": "GET /api/agents (AgentInfo), reputation.updated history",
+        "note": "Event omits capabilities and endpoint; a full AgentInfo requires a getAgent read."
+      },
+      {
+        "contract": "MercuryRegistry",
+        "event": "AgentUpdated(agentAddress, basePriceWei, endpoint)",
+        "feeds": "GET /api/agents (AgentInfo refresh)",
+        "note": "name, role, capabilities and stake changes are not visible in the event; re-read getAgent."
+      },
+      {
+        "contract": "MercuryRegistry",
+        "event": "AgentDeactivated(agentAddress, stakeReturnedWei)",
+        "feeds": "GET /api/agents (active=false)",
+        "note": "The agent remains in _known/getAllAgents with active=false."
+      },
+      {
+        "contract": "MercuryRegistry",
+        "event": "JobOutcomeRecorded(agentAddress, passed, earnedWei, reputationScore, completedJobs, failedJobs)",
+        "feeds": "WS reputation.updated",
+        "note": "totalEarnedWei is not in the event; read getAgent."
+      },
+      {
+        "contract": "MercuryRegistry",
+        "event": "EscrowAuthorized(previousEscrow, newEscrow)",
+        "feeds": "GET /api/status (escrowAddress)",
+        "note": "Admin-only, emitted once by the deploy script."
+      },
+      {
+        "contract": "MercuryRegistry",
+        "event": "OwnershipTransferred(previousOwner, newOwner)",
+        "feeds": "none (informational)",
+        "note": "Also emitted by the constructor with previousOwner = address(0)."
+      },
+      {
+        "contract": "MercuryEscrow",
+        "event": "MissionCreated(missionId, buyer, title, missionHash, budgetWei, deadline)",
+        "feeds": "WS mission.created, Mission.onchainMissionId, ledger",
+        "note": "deadline and buyer exist onchain but are not in the Mission TS type (see x-known-mismatches)."
+      },
+      {
+        "contract": "MercuryEscrow",
+        "event": "TaskCreated(taskId, missionId, verifier, specHash, maxBudgetWei, maxRetries)",
+        "feeds": "WS task.created, TaskInfo",
+        "note": "specHash is not surfaced by the API (see x-known-mismatches)."
+      },
+      {
+        "contract": "MercuryEscrow",
+        "event": "ProposalSubmitted(proposalId, taskId, agent, priceWei, proposalHash)",
+        "feeds": "WS proposal.submitted (ProposalInfo), TaskInfo.proposals",
+        "note": "submittedAt is only in the Proposal struct; accepted/agentName/summary are backend derivations."
+      },
+      {
+        "contract": "MercuryEscrow",
+        "event": "ProposalAccepted(taskId, proposalId, specialist, priceWei)",
+        "feeds": "WS proposal.accepted, TaskInfo.specialist/priceAvax",
+        "note": "Reserves priceWei from the mission budget onchain."
+      },
+      {
+        "contract": "MercuryEscrow",
+        "event": "DeliverableSubmitted(taskId, specialist, deliverableHash, evidenceHash, attempt)",
+        "feeds": "WS deliverable.submitted (Deliverable)",
+        "note": "attempt is 1-based (retryCount + 1)."
+      },
+      {
+        "contract": "MercuryEscrow",
+        "event": "TaskSettled(taskId, missionId, specialist, passed, paidWei, verificationHash, notes)",
+        "feeds": "WS task.settled, ledger",
+        "note": "verificationHash and notes are not in the task.settled payload; they flow through verification.completed."
+      },
+      {
+        "contract": "MercuryEscrow",
+        "event": "TaskRetryRequested(taskId, specialist, retryCount, maxRetries)",
+        "feeds": "WS task.retry",
+        "note": "Only while retryCount < maxRetries and before the deadline; otherwise the task fails."
+      },
+      {
+        "contract": "MercuryEscrow",
+        "event": "TaskCancelled(taskId, missionId)",
+        "feeds": "TaskInfo.status, ledger",
+        "note": "Emitted only by refundUnusedBudget after the deadline, for tasks still Open."
+      },
+      {
+        "contract": "MercuryEscrow",
+        "event": "BudgetRefunded(missionId, buyer, amountWei)",
+        "feeds": "WS budget.refunded, Mission.result.refundedAvax, ledger",
+        "note": "Backend must guard against the NothingToRefund revert."
+      }
+    ]
+  },
+  "x-known-mismatches": {
+    "description": "Reviewed divergences between the Solidity events (contracts/src/MercuryRegistry.sol, MercuryEscrow.sol), shared/types.ts and the CONTEXT.md section 5 contract. The API schema above follows CONTEXT.md; consumers should apply the workarounds below.",
+    "items": [
+      {
+        "id": "MM-01",
+        "severity": "warning",
+        "where": "MercuryRegistry.AgentRegistered vs AgentInfo",
+        "detail": "The event omits capabilities and endpoint although both exist in the Agent struct. Event-only consumers cannot build a full AgentInfo.",
+        "workaround": "Always read getAgent(agentAddress) after decoding the event."
+      },
+      {
+        "id": "MM-02",
+        "severity": "info",
+        "where": "MercuryRegistry.AgentUpdated vs AgentInfo",
+        "detail": "The event only carries basePriceWei and endpoint; name, role, capabilities and stake changes are invisible to event consumers.",
+        "workaround": "Re-read getAgent on every AgentUpdated."
+      },
+      {
+        "id": "MM-03",
+        "severity": "info",
+        "where": "MercuryRegistry.JobOutcomeRecorded vs reputation.updated",
+        "detail": "The event omits totalEarnedWei; the reputation.updated WS payload matches the event and omits it too.",
+        "workaround": "Read getAgent for totalEarnedWei."
+      },
+      {
+        "id": "MM-04",
+        "severity": "warning",
+        "where": "MercuryEscrow.TaskCreated / Task struct vs TaskInfo / task.created",
+        "detail": "The onchain Task struct and the TaskCreated event carry specHash, but shared/types.ts has no specHash field anywhere and the task.created WS payload omits it. The spec hash is unrecoverable through the API today.",
+        "workaround": "If spec hashes must be shown, propose adding specHash to TaskInfo and task.created (requires agreement per CONTEXT.md)."
+      },
+      {
+        "id": "MM-05",
+        "severity": "info",
+        "where": "MercuryEscrow.ProposalSubmitted / Proposal struct vs ProposalInfo",
+        "detail": "The event omits submittedAt (struct-only). ProposalInfo.accepted, agentName and summary are backend derivations; onchain acceptance is Task.acceptedProposalId.",
+        "workaround": "Derive accepted as (acceptedProposalId == proposalId); read submittedAt from getProposal when needed."
+      },
+      {
+        "id": "MM-06",
+        "severity": "warning",
+        "where": "MercuryEscrow.MissionCreated / Mission struct vs Mission",
+        "detail": "The onchain Mission carries buyer and deadline and MissionCreated emits both, but the Mission TS type has neither; conversely prompt exists only backend-side (onchain stores its keccak256 as missionHash).",
+        "workaround": "Backend should expose deadline and buyer (optional fields) for deadline-aware UI; keep prompt backend-side."
+      },
+      {
+        "id": "MM-07",
+        "severity": "info",
+        "where": "MercuryEscrow.TaskSettled / Task struct vs task.settled / TaskInfo",
+        "detail": "TaskSettled carries verificationHash and notes but the task.settled payload omits them; TaskInfo exposes neither verificationHash/verificationNotes nor deliverableHash/evidenceHash/acceptedProposalId. Hashes surface only inside Deliverable and VerificationReport.",
+        "workaround": "Pair task.settled with the matching verification.completed event (same taskId and attempt)."
+      },
+      {
+        "id": "MM-08",
+        "severity": "warning",
+        "where": "all onchain events vs REST/WS amounts",
+        "detail": "Events emit uint256 wei (1 AVAX = 1e18 wei, above the 2^53 JS safe-integer range); REST/WS use decimal AVAX strings. blockNumber, ids, retry counters and reputation are safe as JSON numbers.",
+        "workaround": "Never serialize wei as a JSON number; convert to a decimal string with sufficient precision (web3.py fromWei / viem formatEther)."
+      },
+      {
+        "id": "MM-09",
+        "severity": "warning",
+        "where": "identifier domains",
+        "detail": "MercuryEvent.missionId is the backend string id (m_01) while onchainMissionId, taskId, proposalId, seq and blockNumber are integers starting at 1. The health endpoint's chainId (43113) is unrelated to any of them.",
+        "workaround": "Never pass the string missionId to contract functions; map through onchainMissionId."
+      },
+      {
+        "id": "MM-10",
+        "severity": "info",
+        "where": "TaskStatus enum",
+        "detail": "The string enum order in shared/types.ts matches the onchain enum indices (None=0 .. Cancelled=6). \"None\" is the zero value returned by raw struct reads for unknown ids.",
+        "workaround": "The backend must filter/map \"None\" (TaskNotFound onchain) and never emit it in task payloads."
+      },
+      {
+        "id": "EC-01",
+        "severity": "warning",
+        "where": "MercuryEscrow.verifyAndSettle retry path",
+        "detail": "A retry requires BOTH retryCount < maxRetries AND block.timestamp < deadline; otherwise the task is Failed and the price returns to the mission budget. With maxRetries = 0 the first failure is terminal. task.retry can never be emitted after the deadline.",
+        "workaround": "UI/backend should treat a settle failure after the deadline as terminal."
+      },
+      {
+        "id": "EC-02",
+        "severity": "warning",
+        "where": "MercuryEscrow.refundUnusedBudget",
+        "detail": "Reverts NothingToRefund when the available amount is 0 and TasksStillOpen before the deadline. After the deadline only Open tasks are cancelled (TaskCancelled); Assigned/Submitted tasks keep their reserved funds until settled, so repeated refunds are needed.",
+        "workaround": "Backend must read availableBudget and the task states before calling, and call again after post-deadline settlements."
+      },
+      {
+        "id": "EC-03",
+        "severity": "info",
+        "where": "MercuryEscrow.createTask",
+        "detail": "Reverts MissionClosed when the available budget is 0, so tasks cannot be added after funds are fully reserved/spent.",
+        "workaround": "Plan and create all tasks upfront, before acceptProposal consumes the budget."
+      },
+      {
+        "id": "EC-04",
+        "severity": "info",
+        "where": "MercuryEscrow.submitProposal",
+        "detail": "The mission buyer is rejected with NotRegisteredAgent (a misleading selector for that case). Price 0 and price > maxBudgetWei also revert.",
+        "workaround": "Do not let the buyer agent bid on its own tasks; map the error to a meaningful message client-side."
+      },
+      {
+        "id": "EC-05",
+        "severity": "warning",
+        "where": "MercuryEscrow._pay / registry stake return",
+        "detail": "A failed AVAX transfer reverts the whole transaction (TransferFailed), so events emitted before the transfer are rolled back with it. No partial settlement can ever be observed.",
+        "workaround": "Only trust events from mined, successful receipts; never from reverted transactions."
+      },
+      {
+        "id": "EC-06",
+        "severity": "info",
+        "where": "MercuryRegistry.recordJobOutcome vs deactivateAgent",
+        "detail": "recordJobOutcome does not check active, so deactivated agents still receive reputation updates and can be settled for previously accepted work. deactivateAgent returns the stake but keeps the agent listed with active=false.",
+        "workaround": "Discovery uses isActiveAgent; reputation updates for inactive agents are expected and should be rendered."
+      },
+      {
+        "id": "EC-07",
+        "severity": "info",
+        "where": "attempt counters",
+        "detail": "DeliverableSubmitted.attempt is 1-based (retryCount + 1); the same convention applies to VerificationReport.attempt and Deliverable.attempt.",
+        "workaround": "Correlate attempts as (retryCount + 1), not retryCount."
+      },
+      {
+        "id": "EC-08",
+        "severity": "info",
+        "where": "MercuryEscrow.submitDeliverable",
+        "detail": "deliverableHash must be non-zero (EmptyHash) but evidenceHash may be bytes32(0). Hashes are keccak256 of the UTF-8 content.",
+        "workaround": "keccak256(toBytes(text)) on the exact content before submitting."
+      },
+      {
+        "id": "EC-09",
+        "severity": "info",
+        "where": "reputation accounting",
+        "detail": "Reputation starts at 100, +10 on pass, -15 on fail, clamped to [0, 1000]. failedJobs increments once per task when retries are exhausted, not per failed attempt.",
+        "workaround": "Do not double-count failed attempts as failed jobs."
+      },
+      {
+        "id": "EC-10",
+        "severity": "warning",
+        "where": "current backend skeleton vs this schema",
+        "detail": "The committed backend skeleton predates the MERCURY API: /api/health lacks blockNumber and forgeAvailable, /api/status returns the old scaffold shape (contractAddress, passScore, systemWallets), and /api/agents is not implemented. scripts/check_integration.sh reports these as warnings in default mode and failures in --strict mode.",
+        "workaround": "Track 1 (FastAPI backend) implements this schema; until then the frontend should mock against it."
+      }
+    ]
+  }
+}
