@@ -97,7 +97,7 @@ You are the dedicated QA & Testing agent. Read CONTEXT.md first. Own tests/ at t
    - Fuzz: random budgets, prices, maxRetries; invariants: escrow balance == sum over missions of (budget - spent - refunded); reputation always within [0, 1000]; reserved + spent + refunded never exceeds budget; only the assigned verifier can settle.
    - Check retry semantics: failure reopens while retryCount < maxRetries; exhaustion fails and returns the price to the budget.
 2. Backend API/WS (after Track 1 lands):
-   - tests/backend/: pytest + httpx/websockets. Validate every REST route and response shape against CONTEXT.md section 5 and shared/types.ts, error format, CORS.
+   - Validate every REST route and response shape against CONTEXT.md section 5 and shared/types.ts, error format, CORS (covered by `tests/e2e_live.sh` and the Rust HTTP tests).
    - WS: snapshot first, seq strictly increasing, every onchain step has chain.txHash and snowtraceUrl, done after terminal event.
    - POST /api/verify/forge: known-issue contracts fail the invariant, patched versions pass.
 3. Frontend: tests/frontend/ Playwright smoke: launcher submits, timeline renders events, ledger links point to testnet.snowtrace.io.

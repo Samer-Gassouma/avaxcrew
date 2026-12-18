@@ -64,7 +64,7 @@ avaxcrew/
 │   └── package.json
 ├── demo/                          Track 4 presets, audit targets, sample deliverables
 ├── scripts/                       deploy_fuji.sh check_balances.sh start_all.sh run_e2e_demo.sh check_integration.sh
-├── tests/                         QA suite: fuzz/invariant, pytest API/WS, Playwright, E2E checklist
+├── tests/                         QA suite: fuzz/invariant, Playwright, E2E checklist
 ├── docker-compose.yml             backend :8000 + frontend :3000
 └── .github/workflows/ci.yml       forge + cargo + next build + GHCR images
 ```
@@ -128,7 +128,7 @@ Ran 80 tests: 80 passed, 0 failed (70 unit + 5 HTTP integration + 5 CLI/binary u
 - CLI/binary unit tests: mission summary, status summary, truncate.
 
 ### QA suite (`tests/`)
-Separate Foundry project with fuzz + invariant tests, pytest API-schema and WebSocket suites (`tests/backend`, target the full CONTEXT.md §5 contract), Playwright smoke suite (`tests/frontend`), `E2E_CHECKLIST.md` and a `QA_REPORT.md` template (not filled in yet). `tests/run_all.sh` runs everything. The pytest/Playwright suites are written against the full API contract on port 8787, so they cannot pass until the Rust backend implements it; the fuzz/invariant suite is backend-independent.
+Separate Foundry project with fuzz + invariant tests, Playwright smoke suite (`tests/frontend`), `E2E_CHECKLIST.md` and a `QA_REPORT.md` template (not filled in yet). `tests/run_all.sh` runs everything. The Playwright suite is written against the full API contract on port 8787, so it cannot pass until the Rust backend implements it; the fuzz/invariant suite is backend-independent.
 
 CI on main: Foundry tests (46), Backend tests (`cargo test` - 80), and Frontend build jobs are green; the GHCR images job is red — backend Dockerfile binary-name bug, see §10.
 
@@ -286,7 +286,7 @@ back to `npm install`). `frontend/.env.example` is stale (AgentEscrow-era vars) 
 2. **Deploy to Fuji**: `cd contracts && ./deploy_fuji.sh`, record addresses in `backend/.env` and here, optionally verify on Snowtrace. ✅ Done — contracts live on Fuji (chain id 43113), addresses in §5b.
 3. **Fix `backend/Dockerfile` `BINARY_NAME`** (mercury-backend -> mercury) so the GHCR images job goes green and the two container images get published.
 4. **Wire the full REST/WS contract** (CONTEXT.md §5) into the Rust backend: `/api/health`, agents, presets, missions CRUD + events/ledger/deliverables, `POST /api/verify/forge`, `/ws/missions/{id}`, `/ws/events`, Live/Simulated mission engine, LLM orchestrator, Foundry verifier.
-5. **Align everything to Rust backend on :8000**: rewrite `backend/README.md` + `backend/.env.example`, update `scripts/start_all.sh` and `scripts/run_e2e_demo.sh`, `shared/api-schema.json` servers block, README port references, `TASKS.md` Track 1 prompt, and the pytest/Playwright suites in `tests/`.
+5. **Align everything to Rust backend on :8000**: rewrite `backend/README.md` + `backend/.env.example`, update `scripts/start_all.sh` and `scripts/run_e2e_demo.sh`, `shared/api-schema.json` servers block, README port references, `TASKS.md` Track 1 prompt, and the Playwright suite in `tests/`.
 6. **Rebase/merge remaining feature branches** onto `main`: `feat/live-demo` (seed script + judge demo guide), `feat/submission` (hackathon submission copy), `feat/fuji-tools` (funding check, Snowtrace verification, deployment docs); also review `feat/ci-fix`, `feat/frontend-polish`, `feat/integration`, `feat/backend-agents`, `feat/backend-orchestrator`, `feat/backend-relayer`, `feat/rust-server`.
 7. **Full Fuji run** of Mode A and Mode B with Snowtrace links, fill in `tests/QA_REPORT.md`, submission.
 8. **Documentation**: `docs/ARCHITECTURE.md` created — unified architecture reference for the Rust backend + Next.js Vercel frontend + Render backend deployment.

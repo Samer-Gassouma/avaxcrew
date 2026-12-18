@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # MERCURY QA Test Suite Runner
-# Runs all test suites: contracts (fuzz/invariant), backend API/WS, frontend smoke, E2E
+# Runs all test suites: contracts (fuzz/invariant), frontend smoke, E2E
 
 set -euo pipefail
 
@@ -61,25 +61,7 @@ main() {
     run_test_suite "Contracts: Fuzz/Invariant Tests" \
         "cd '$SCRIPT_DIR/contracts' && forge test --fuzz-runs 1000 --invariant-runs 1000 --invariant-depth 50 -vv"
 
-    # 3. Backend: API Schema Tests
-    log_info "=== Backend: API Schema Tests ==="
-    if command -v pytest &> /dev/null; then
-        run_test_suite "Backend: API Schema Tests" \
-            "cd '$SCRIPT_DIR/backend' && pip install -q -r requirements.txt && pytest test_api_schema.py -v"
-    else
-        log_warn "pytest not found, skipping backend API tests"
-    fi
-
-    # 4. Backend: WebSocket Tests
-    log_info "=== Backend: WebSocket Tests ==="
-    if command -v pytest &> /dev/null; then
-        run_test_suite "Backend: WebSocket Tests" \
-            "cd '$SCRIPT_DIR/backend' && pytest test_websocket.py -v"
-    else
-        log_warn "pytest not found, skipping backend WebSocket tests"
-    fi
-
-    # 5. Frontend: Build & Route Smoke Tests
+    # 3. Frontend: Build & Route Smoke Tests
     log_info "=== Frontend: Build & Route Smoke Tests ==="
     if [ -d "$REPO_ROOT/frontend/node_modules" ] || [ -f "$REPO_ROOT/frontend/package-lock.json" ]; then
         run_test_suite "Frontend: Playwright Smoke Tests" \
@@ -88,7 +70,7 @@ main() {
         log_warn "Frontend dependencies not installed, skipping frontend tests"
     fi
 
-    # 6. E2E Verification Checklist (informational)
+    # 4. E2E Verification Checklist (informational)
     log_info "=== E2E Verification Checklist ==="
     run_test_suite "E2E: Checklist Generation" \
         "cd '$SCRIPT_DIR' && cat E2E_CHECKLIST.md >/dev/null"

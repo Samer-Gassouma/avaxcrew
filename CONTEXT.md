@@ -73,7 +73,7 @@ avaxcrew/
 │   └── package.json
 ├── demo/                 presets, audit targets, sample deliverables (Track 4)
 ├── scripts/              deploy_fuji.sh check_balances.sh start_all.sh run_e2e_demo.sh check_integration.sh
-├── tests/                QA suite: fuzz/invariant, pytest API/WS, Playwright, E2E checklist
+├── tests/                QA suite: fuzz/invariant, Playwright, E2E checklist
 ├── docker-compose.yml    backend :8000 + frontend :3000
 └── .github/workflows/ci.yml  forge + cargo + next build + GHCR images
 ```
@@ -234,7 +234,7 @@ Amounts in AVAX are decimal strings. Types: `shared/types.ts`; machine-readable 
 **Implementation status (merged):** only `GET /api/status` is wired today — `{ "ok", "chainId", "blockNumber" }`
 with `ok: false` / `blockNumber: null` when the chain is unreachable or `MERCURY_FORCE_SIMULATED` is set. The
 rest of this section is the **target contract** the backend, frontend, tests and demo presets are built against.
-Scripts, QA tests and schema files still reference the earlier FastAPI/Python plan and port `8787`; align them
+Some scripts and schema files still reference the earlier port `8787`; align them
 as the endpoints land (see ORCH_LOG.md).
 
 ### REST
@@ -326,7 +326,7 @@ Every event caused by an onchain transaction carries `chain`.
 | #1 | Contracts: MERCURY Protocol | `contracts/` | merged — 36 tests green; Fuji deploy pending faucet |
 | #2 | Backend: orchestrator, Foundry verifier, Fuji web3 engine | `backend/` | merged Rust core (axum/tokio/alloy); full REST/WS contract pending |
 | #3 | Frontend: command dashboard, live Snowtrace ledger | `frontend/` | merged — Next.js 15 single-page dashboard |
-| #4 | QA & Testing | `tests/` | merged — fuzz/invariant + pytest + Playwright + E2E checklist; not yet runnable against the Rust API |
+| #4 | QA & Testing | `tests/` | merged — fuzz/invariant + Playwright + E2E checklist; not yet runnable against the Rust API |
 | #5 | Demo & Docs | `demo/`, `scripts/`, `README.md` | merged — presets, deliverables, judge README |
 
 Issue URLs are listed in `ORCH_LOG.md`.

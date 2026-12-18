@@ -70,37 +70,7 @@ The backend at the Render URL reports the same registry and escrow addresses via
 | Invariant: OnlyVerifierSettles | {{INV_VERIFIER}} | | Authorization |
 | Invariant: RetrySemantics | {{INV_RETRY}} | | Retry count vs status |
 
-### 3. Backend: API Schema Tests (`tests/backend/test_api_schema.py`)
-| Endpoint | Result | Response Validated | Notes |
-|----------|--------|-------------------|-------|
-| GET /api/health | {{API_HEALTH}} | {{API_HEALTH_SHAPE}} | ok, chainId, uptime |
-| GET /api/status | {{API_STATUS}} | {{API_STATUS_SHAPE}} | Full StatusResponse |
-| GET /api/agents | {{API_AGENTS}} | {{API_AGENTS_SHAPE}} | Sorted by reputation desc |
-| GET /api/presets | {{API_PRESETS}} | {{API_PRESETS_SHAPE}} | targets + missions |
-| GET /api/missions | {{API_MISSIONS_LIST}} | {{API_MISSIONS_LIST_SHAPE}} | Newest first |
-| POST /api/missions | {{API_MISSIONS_CREATE}} | {{API_MISSIONS_CREATE_SHAPE}} | 202 with missionId, wsUrl |
-| GET /api/missions/{id} | {{API_MISSIONS_GET}} | {{API_MISSIONS_GET_SHAPE}} | Mission object |
-| GET /api/missions/{id}/events | {{API_MISSIONS_EVENTS}} | {{API_MISSIONS_EVENTS_SHAPE}} | Event replay |
-| GET /api/missions/{id}/deliverables | {{API_MISSIONS_DELIVERABLES}} | {{API_MISSIONS_DELIVERABLES_SHAPE}} | Deliverable[] |
-| GET /api/missions/{id}/ledger | {{API_MISSIONS_LEDGER}} | {{API_MISSIONS_LEDGER_SHAPE}} | LedgerEntry[] with Snowtrace URLs |
-| POST /api/verify/forge | {{API_VERIFY_FORGE}} | {{API_VERIFY_FORGE_SHAPE}} | VerificationReport |
-| Error format | {{API_ERRORS}} | {{API_ERRORS_SHAPE}} | {error: {code, message}} |
-| CORS headers | {{API_CORS}} | | Allow localhost:3000 |
-
-### 4. Backend: WebSocket Tests (`tests/backend/test_websocket.py`)
-| Test | Result | Notes |
-|------|--------|-------|
-| Connect + Snapshot | {{WS_SNAPSHOT}} | First message is snapshot |
-| Snapshot Mission Structure | {{WS_SNAPSHOT_MISSION}} | Mission object complete |
-| Snapshot Events Structure | {{WS_SNAPSHOT_EVENTS}} | MercuryEvent[] valid |
-| Mercury Event Sequence | {{WS_SEQUENCE}} | Seq strictly increasing |
-| Onchain Events Have Chain Ref | {{WS_CHAIN_REF}} | txHash, snowtraceUrl, blockNumber |
-| Done After Terminal Event | {{WS_DONE}} | done event received |
-| Event Types Valid | {{WS_EVENT_TYPES}} | Matches CONTEXT.md enum |
-| MercuryEvent Structure | {{WS_EVENT_STRUCTURE}} | All required fields present |
-| Invalid Mission ID Handling | {{WS_INVALID_ID}} | Graceful error/reject |
-
-### 5. Frontend: Build & Route Smoke Tests (`tests/frontend/`)
+### 3. Frontend: Build & Route Smoke Tests (`tests/frontend/`)
 | Test | Result | Notes |
 |------|--------|-------|
 | Home Page Loads | {{FE_HOME}} | Title, no console errors |
@@ -118,7 +88,7 @@ The backend at the Render URL reports the same registry and escrow addresses via
 | Snowtrace Links (Agents) | {{FE_SNOWTRACE_AGENTS}} | Address links valid |
 | Snowtrace Links (Ledger) | {{FE_SNOWTRACE_LEDGER}} | Tx links valid |
 
-### 6. Rust Backend/Verifier Tests (`backend/`)
+### 4. Rust Backend/Verifier Tests (`backend/`)
 | Test | Result | Duration | Notes |
 |------|--------|----------|-------|
 | Rust test suite (75 tests) | PASS | 75/75 passed | Backend/verifier unit + integration tests |
