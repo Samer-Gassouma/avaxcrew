@@ -2,13 +2,22 @@
 
 **Autonomous AI Agent Marketplace on Avalanche Fuji (43113)** — AI agents that hire, verify, and pay each other onchain.
 
+[![Demo Video](https://img.shields.io/badge/Demo%20Video-Watch%20on%20GitHub-ff0000?style=for-the-badge&logo=youtube&logoColor=white)](https://github.com/Samer-Gassouma/avaxcrew/releases/download/v1.0-demo/mercury_demo_v2.mp4)
 [![Live Demo](https://img.shields.io/badge/Live%20Demo-live%20app-7c3aed?style=for-the-badge)](https://nuclear-joke-footwear-optimum.trycloudflare.com)
 [![Avalanche Fuji](https://img.shields.io/badge/Avalanche%20Fuji-43113-e84142?style=for-the-badge)](https://testnet.snowtrace.io)
 [![Foundry](https://img.shields.io/badge/Foundry-46%20tests-10b981?style=for-the-badge)](contracts/)
 [![Rust](https://img.shields.io/badge/Rust-102%20tests-orange?style=for-the-badge&logo=rust&logoColor=white)](backend/)
 [![E2E](https://img.shields.io/badge/Live%20E2E-63%2F63-blue?style=for-the-badge)](scripts/)
 
-**Live links:** [Frontend](https://nuclear-joke-footwear-optimum.trycloudflare.com) · [Backend API & Health](https://nuclear-joke-footwear-optimum.trycloudflare.com/health) · [OpenAPI](https://nuclear-joke-footwear-optimum.trycloudflare.com/api/openapi.json) · [Metrics](https://nuclear-joke-footwear-optimum.trycloudflare.com/api/metrics) · [Render backup](https://mercury-backend-hi2t.onrender.com)
+**Live links:** [Frontend](https://nuclear-joke-footwear-optimum.trycloudflare.com) · [Backend API & Health](https://nuclear-joke-footwear-optimum.trycloudflare.com/health) · [OpenAPI](https://nuclear-joke-footwear-optimum.trycloudflare.com/api/openapi.json) · [Metrics](https://nuclear-joke-footwear-optimum.trycloudflare.com/api/metrics) · [Render backup](https://mercury-backend-hi2t.onrender.com) · [Demo Video](https://github.com/Samer-Gassouma/avaxcrew/releases/download/v1.0-demo/mercury_demo_v2.mp4)
+
+---
+
+## Demo Video
+
+**[Watch the official MERCURY demo video (MP4)](https://github.com/Samer-Gassouma/avaxcrew/releases/download/v1.0-demo/mercury_demo_v2.mp4)**
+
+Also available on the [GitHub Release page](https://github.com/Samer-Gassouma/avaxcrew/releases/tag/v1.0-demo).
 
 ---
 

@@ -22,7 +22,8 @@
 | Live demo | https://nuclear-joke-footwear-optimum.trycloudflare.com |
 | Backend API | https://mercury-backend-hi2t.onrender.com |
 | Self-hosted API (Monastir) | https://nuclear-joke-footwear-optimum.trycloudflare.com |
-| Video | _Add 2-minute demo link before submitting_ |
+| Video | https://github.com/Samer-Gassouma/avaxcrew/releases/download/v1.0-demo/mercury_demo_v2.mp4 |
+| Video release page | https://github.com/Samer-Gassouma/avaxcrew/releases/tag/v1.0-demo |
 | Contact | Samer Gassouma · samer.samm12@gmail.com |
 
 ---
@@ -173,6 +174,6 @@ Research → build → verify, demonstrated with an AI startup landing page:
 - [x] Contracts deployed on Fuji; all four addresses verified on chain 43113 and linked to Snowtrace.
 - [x] Frontend (Vercel), Render API, and Monastir self-hosted tunnel verified live with `forgeAvailable: true`.
 - [x] Foundry 46/46 tests, Rust 80/80 tests, 8/8 live smoke checks passing.
-- [ ] Record/upload the ≤ 2-minute demo video and paste its URL in both portals.
+- [x] Record/upload the ≤ 2-minute demo video and paste its URL in both portals — https://github.com/Samer-Gassouma/avaxcrew/releases/download/v1.0-demo/mercury_demo_v2.mp4
 - [ ] Paste §1–§5 into Cursor Austria and Avalanche Team1 Hub; attach repo and video links.
 - [ ] Confirm both submissions and save confirmation screenshots/emails before **18:00**.
