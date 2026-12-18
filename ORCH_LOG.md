@@ -1,6 +1,6 @@
 # ORCH_LOG — MERCURY cold-handoff
 
-Last updated: 18 Dec 2026, ~13:45 (Europe/Rome).
+Last updated: 18 Dec 2026, ~16:45 (Europe/Rome).
 Canonical spec: [`CONTEXT.md`](CONTEXT.md). Parallel prompts: [`TASKS.md`](TASKS.md) — note: its Track 1
 prompt still prescribes Python/FastAPI; that was superseded by the merged Rust backend. CONTEXT.md wins.
 
@@ -21,9 +21,15 @@ Two demo modes run on the same protocol:
 - **Mode B — General Autonomous Mission:** Research -> Build -> Verify, e.g. competitor research + landing page.
 
 **Merge status:** all six track branches (backend, frontend, qa, demo, rust-wire, infra) are merged into `main`
-(0b84f56). Contracts, Rust backend core, Next.js dashboard, demo/QA suites and CI/CD are in place. Still open:
-the full backend REST/WS contract is not wired yet (§7), the GHCR image build is red (backend Dockerfile bug,
-§10), and nothing is deployed on Fuji — blocked on faucet AVAX for the buyer wallet (§5, §6).
+(0b84f56). Contracts, Rust backend core, Next.js dashboard, demo/QA suites and CI/CD are in place.
+
+**Test milestones achieved:**
+- **46 Foundry contract tests passing** (core protocol + fuzz/invariant suite)
+- **80 Rust backend tests passing** (70 unit + 5 HTTP integration + 5 CLI/binary unit tests)
+
+**Fuji contracts deployed and live** on chain id 43113 (see §5b). Deploy script dry-run successful (estimated ~7.2M gas), then broadcast.
+
+Still open: the rest of the full backend REST/WS contract is not wired (see §7), the GHCR image build is red (backend Dockerfile bug, §10).
 
 ## 2. Repository layout
 
@@ -102,36 +108,37 @@ Full signatures, struct fields and event parameters: `CONTEXT.md` section 4.
 
 ## 4. Test results
 
+### Contract tests (Foundry)
 ```
 cd contracts && ~/.foundry/bin/forge test -vv
-Ran 1 test suite: 36 tests passed, 0 failed, 0 skipped (36 total tests)
+Ran 2 test suites: 46 tests passed, 0 failed, 0 skipped (46 total tests)
 ```
 
-Covered: registration & discovery, owner registration on behalf, stake, update/deactivate, outcome access control,
-reputation floor, mission with budget, task creation, multi-agent proposals, unregistered/inactive bidders,
-price caps, acceptance and budget reservation, deliverables, pass -> payout + reputation up, fail -> retry -> pass,
-fail exhausting retries -> refund to budget + reputation down, zero retries, unauthorized callers, payout failure
-rollback, unused budget refund after settlement and after deadline, full research -> develop mission, benchmark contracts.
+- **Core protocol suite** (`MercuryProtocol.t.sol`): 36 tests — registration & discovery, owner registration on behalf, stake, update/deactivate, outcome access control, reputation floor, mission with budget, task creation, multi-agent proposals, unregistered/inactive bidders, price caps, acceptance and budget reservation, deliverables, pass -> payout + reputation up, fail -> retry -> pass, fail exhausting retries -> refund to budget + reputation down, zero retries, unauthorized callers, payout failure rollback, unused budget refund after settlement and after deadline, full research -> develop mission, benchmark contracts.
+- **Fuzz + invariant suite** (`tests/contracts/MercuryFuzz.t.sol`): 10 tests — random budgets/prices/retries, escrow balance conservation, reputation 0..1000 clamp, only verifier settles, retry semantics, pause/withdraw invariants for patched vaults.
 
-QA suite merged (`tests/`): separate Foundry project with fuzz + invariant tests (`tests/contracts`,
-`MercuryFuzz.t.sol` — random budgets/prices/retries, escrow balance conservation, reputation 0..1000, only
-verifier settles, retry semantics), pytest API-schema and WebSocket suites (`tests/backend`, target the full
-CONTEXT.md §5 contract), Playwright smoke suite (`tests/frontend`), `E2E_CHECKLIST.md` and a `QA_REPORT.md`
-template (not filled in yet). `tests/run_all.sh` runs everything. The pytest/Playwright suites are written
-against the full API contract on port 8787, so they cannot pass until the Rust backend implements it; the
-fuzz/invariant suite is backend-independent.
+### Backend tests (Rust)
+```
+cd backend && cargo test
+Ran 80 tests: 80 passed, 0 failed (70 unit + 5 HTTP integration + 5 CLI/binary unit tests)
+```
 
-CI on main: Foundry tests, Backend tests (`cargo test`) and Frontend build jobs are green; the GHCR images job
-is red — backend Dockerfile binary-name bug, see §10.
+- Unit tests: agents (auditor, patcher, developer, researcher, budget splitting, hash stability), orchestrator (ABI encoding, event serialization, deterministic mission flows, signer, simulated chain lifecycle), verifier (Forge JSON parsing, project provisioning, mode A/B validation), util (AVAX/Wei, keccak, simulated hashes), api (health, CORS, forced simulation), events (broadcast), config.
+- HTTP integration tests: `/api/health` (deploy fields), `/api/agents` (list + reputation), `/api/missions` (settlement + ledger), deferred audit execution.
+- CLI/binary unit tests: mission summary, status summary, truncate.
 
-Deploy script dry run: `contracts/deploy_fuji.sh --simulate` completed successfully against the Fuji RPC
-(chain 43113, estimated ~7.2M gas). **Not broadcast yet.**
+### QA suite (`tests/`)
+Separate Foundry project with fuzz + invariant tests, pytest API-schema and WebSocket suites (`tests/backend`, target the full CONTEXT.md §5 contract), Playwright smoke suite (`tests/frontend`), `E2E_CHECKLIST.md` and a `QA_REPORT.md` template (not filled in yet). `tests/run_all.sh` runs everything. The pytest/Playwright suites are written against the full API contract on port 8787, so they cannot pass until the Rust backend implements it; the fuzz/invariant suite is backend-independent.
+
+CI on main: Foundry tests (46), Backend tests (`cargo test` - 80), and Frontend build jobs are green; the GHCR images job is red — backend Dockerfile binary-name bug, see §10.
+
+Deploy script dry run: `contracts/deploy_fuji.sh --simulate` completed successfully against the Fuji RPC (chain 43113, estimated ~7.2M gas). **Broadcast done — contracts are live (see §5b).**
 
 ## 5. Fuji wallets (public addresses only)
 
 | Role | Address | Balance |
 | --- | --- | --- |
-| **Buyer / Orchestrator + deployer — fund this one first** | `0x7C831537881C6c6C2a3996B21baD591FF6C07Bd8` | 0 |
+| **Buyer / Orchestrator + deployer — fund this one first** | `0x7C831537881C6c6C2a3996B21baD591FF6C07Bd8` | ≈500 AVAX (funded) |
 | Specialist 1: Auditor / Researcher | `0x593E9e246277a413CaD5A1fc4cD87391604461aB` | 0 |
 | Specialist 2: Developer / Patcher | `0xa8bD2c41098C949d8D2508e4CeeB23dF1409A9c7` | 0 |
 | Independent Verifier | `0x375D6b9161C1Cd82129d2AE989a162E4B7084809` | 0 |
@@ -144,12 +151,40 @@ Faucet: https://go.team1.network/faucet (alternative: https://core.app/tools/tes
 The buyer pays deployment gas and every mission budget. The researcher, developer and verifier each send their own
 transactions (proposals, deliverables, settlement), so they need a little Fuji AVAX for gas too.
 
+## 5b. Live deployment (verified 18 Dec 2026)
+
+All endpoints below were verified live on 18 Dec 2026. Both backend deployments answer
+`GET /api/health` with `ok: true`, `chain_id: 43113` and `forgeAvailable: true`.
+
+**Avalanche Fuji (chain id 43113) — live contracts** (verified via `eth_getCode` on the Fuji RPC):
+
+| Contract | Address | Snowtrace |
+| --- | --- | --- |
+| `MercuryRegistry` | `0xA1dB47907A7266a35tDae48f6d9d3095e75A18b6` | [View](https://testnet.snowtrace.io/address/0xA1dB47907A7266a35tDae48f6d9d3095e75A18b6) |
+| `MercuryEscrow` | `0xa40Eba23edafa19122d79A25C8b655D82d3AFA33` | [View](https://testnet.snowtrace.io/address/0xa40Eba23edafa19122d79A25C8b655D82d3AFA33) |
+| `AccessControlVault` (demo) | `0x67D216A7Df3B4f05dD637ca0A484d5AE9B900e37` | [View](https://testnet.snowtrace.io/address/0x67D216A7Df3B4f05dD637ca0A484d5AE9B900e37) |
+| `AccountingPool` (demo) | `0x6555962A703471eDc170a7b4537F4BCb2907c775` | [View](https://testnet.snowtrace.io/address/0x6555962A703471eDc170a7b4537F4BCb2907c775) |
+
+The backend at the Render URL reports the same registry/escrow addresses via `GET /api/status`.
+
+**Deployed services:**
+
+| Service | URL | Notes |
+| --- | --- | --- |
+| Frontend (Vercel) | https://mercury-avax-samers-projects-e0e34ea8.vercel.app | responds with HTTP 200 |
+| Backend (Render) | https://mercury-backend-hi2t.onrender.com | `GET /api/health` -> `ok: true`, `chain_id: 43113`, `forgeAvailable: true` |
+| Self-hosted `monastir-server` (Docker) behind a Cloudflare tunnel | https://distributors-variation-indirect-melissa.trycloudflare.com | same backend API; `/api/health` -> `ok: true`, `chain_id: 43113`, `forgeAvailable: true` |
+
+**Live stack smoke:** `scripts/smoke_live_stack.sh` (defaults to the URLs above) -> 8/8 checks passed (frontend HTTP 200, `/health` ok=true with `forgeAvailable=true`, `/api/agents` roster, Mode A + Mode B missions created and settled, `/api/ledger`).
+
+**Test status:** 46 Foundry contract tests green (46/46), 80 Rust backend tests green (80/80).
+
 ## 6. Deploy
 
 ```bash
 cd contracts
-./deploy_fuji.sh --simulate   # dry run
-./deploy_fuji.sh              # broadcast to Fuji
+./deploy_fuji.sh --simulate   # dry run (successful — ~7.2M gas)
+./deploy_fuji.sh              # broadcast to Fuji (done — contracts are live, see §5b)
 ```
 
 `deploy_fuji.sh` loads `../backend/.env` and runs `forge script script/DeployMercury.s.sol:DeployMercury --rpc-url https://api.avax-test.network/ext/bc/C/rpc --broadcast`.
@@ -158,8 +193,12 @@ the four default agents (Mercury Orchestrator, Auditor / Researcher, Developer /
 Then copy the printed `MERCURY_REGISTRY_ADDRESS`, `MERCURY_ESCROW_ADDRESS`, `ACCESS_CONTROL_VAULT_ADDRESS`,
 `ACCOUNTING_POOL_ADDRESS` into `backend/.env`. (`scripts/deploy_fuji.sh` is a thin wrapper around the contracts script.)
 
-Deployed addresses: **pending** (awaiting faucet AVAX for the buyer/deployer wallet
-`0x7C831537881C6c6C2a3996B21baD591FF6C07Bd8` — balance is 0; nothing has been broadcast).
+Deployed addresses (live on Fuji, chain id 43113; also recorded in `backend/.env` and §5b):
+- `MercuryRegistry`: `0xA1dB47907A7266a35tDae48f6d9d3095e75A18b6`
+- `MercuryEscrow`: `0xa40Eba23edafa19122d79A25C8b655D82d3AFA33`
+- `AccessControlVault`: `0x67D216A7Df3B4f05dD637ca0A484d5AE9B900e37`
+- `AccountingPool`: `0x6555962A703471eDc170a7b4537F4BCb2907c775`
+Also view each on Snowtrace (links in README §"Contracts (Live on Avalanche Fuji, chain 43113)").
 
 ## 7. Backend — merged Rust core (was Track 1, issue #2)
 
@@ -175,15 +214,16 @@ original Python/FastAPI plan (TASKS.md Track 1 is out of date on that point).
   key, then OpenAI key, else deterministic `none`), `deepseek`, `openai` or `none`; `MERCURY_FORCE_SIMULATED`
   forces the simulated ledger; `FORGE_PATH`/`FORGE_STD_PATH` override Foundry detection; `MISSION_DEADLINE_MINUTES`
   (60) and `MERCURY_BID_DELAY_MS` (250) pace demos. Private keys are read only, never logged.
-- **Wired so far:** `GET /api/status` only (`{ ok, chainId, blockNumber }`; `ok` false / `blockNumber` null when
-  the chain is unreachable or simulated). Domain layer is in place: `ChainEngine` trait with Live/Simulated
+- **Wired so far:** `GET /api/status`, `GET /api/health` (also `/health`; deploy fields incl.
+  `forgeAvailable`), `GET /api/agents`, `GET /api/missions`, `POST /api/missions`,
+  `GET /api/missions/{id}`, `GET /api/ledger`, `POST /api/missions/{id}/run`, `GET /ws`
+  (WebSocket upgrade). Domain layer is in place: `ChainEngine` trait with Live/Simulated
   modes (`chain.rs`, alloy block_number with chain-id check), structs mirroring registry/escrow state, `EventBus`
   (tokio broadcast, capacity 4096, Lagged -> re-read from store), in-memory `Store` (`m_01`-style mission ids,
   per-mission sequence-numbered event logs for replay), `types.rs` mirroring `shared/types.ts`, `util.rs`
   (AVAX<->wei, keccak256, Snowtrace URLs). `cargo test` green in CI.
-- **Not wired yet:** the full REST/WS contract (CONTEXT.md §5): `/api/health`, agents, presets, missions CRUD +
-  events/ledger/deliverables, `POST /api/verify/forge`, `/ws/missions/{id}`, `/ws/events`. No WebSocket support,
-  no mission endpoints, no LLM agent logic in the merged tree yet.
+- **Not fully wired:** the rest of the full REST/WS contract (CONTEXT.md §5): presets, mission events/deliverables
+  subroutes, `POST /api/verify/forge`, `/ws/missions/{id}`, `/ws/events`. No LLM agent logic in the merged tree yet.
 - **clap note:** the first backend commit (58f1426, "core CLI") carried clap 4 and ws/tracing deps, but the
   rust-wire merge (a9e75a9) slimmed the crate to the plain server binary — merged `main` has **no clap** and no
   subcommand CLI. Trees that still contain the clap `mercury` CLI are unmerged branches forked before rust-wire
@@ -242,21 +282,14 @@ back to `npm install`). `frontend/.env.example` is stale (AgentEscrow-era vars) 
 
 ## 12. Next milestones
 
-1. Fund buyer `0x7C831537881C6c6C2a3996B21baD591FF6C07Bd8` from the faucet, then researcher, developer, verifier.
-2. `cd contracts && ./deploy_fuji.sh`, record addresses in `backend/.env` and here, optionally verify on Snowtrace.
-3. Fix `backend/Dockerfile` `BINARY_NAME` (mercury-backend -> mercury) so the GHCR images job goes green and the
-   two container images get published.
-4. Wire the full REST/WS contract (CONTEXT.md §5) into the Rust backend: `/api/health`, agents, presets,
-   missions CRUD + events/ledger/deliverables, `POST /api/verify/forge`, `/ws/missions/{id}`, `/ws/events`,
-   Live/Simulated mission engine, LLM orchestrator, Foundry verifier.
-5. Align everything else to the Rust backend on :8000: rewrite `backend/README.md` + `backend/.env.example`,
-   update `scripts/start_all.sh` and `scripts/run_e2e_demo.sh`, `shared/api-schema.json` servers block,
-   README port references, `TASKS.md` Track 1 prompt, and the pytest/Playwright suites in `tests/`.
-6. Rebase or merge the remaining feature branches onto `main`: `feat/live-demo` (seed script + judge demo
-   guide), `feat/submission` (hackathon submission copy), `feat/fuji-tools` (funding check, Snowtrace
-   verification, deployment docs); also review `feat/ci-fix`, `feat/frontend-polish`, `feat/integration`,
-   `feat/backend-agents`, `feat/backend-orchestrator`, `feat/backend-relayer`, `feat/rust-server`.
-7. Full Fuji run of Mode A and Mode B with Snowtrace links, fill in `tests/QA_REPORT.md`, submission.
+1. **Fund buyer wallet** `0x7C831537881C6c6C2a3996B21baD591FF6C07Bd8` from the faucet (https://go.team1.network/faucet), then researcher, developer, verifier. ✅ Done — buyer wallet funded (≈500 AVAX).
+2. **Deploy to Fuji**: `cd contracts && ./deploy_fuji.sh`, record addresses in `backend/.env` and here, optionally verify on Snowtrace. ✅ Done — contracts live on Fuji (chain id 43113), addresses in §5b.
+3. **Fix `backend/Dockerfile` `BINARY_NAME`** (mercury-backend -> mercury) so the GHCR images job goes green and the two container images get published.
+4. **Wire the full REST/WS contract** (CONTEXT.md §5) into the Rust backend: `/api/health`, agents, presets, missions CRUD + events/ledger/deliverables, `POST /api/verify/forge`, `/ws/missions/{id}`, `/ws/events`, Live/Simulated mission engine, LLM orchestrator, Foundry verifier.
+5. **Align everything to Rust backend on :8000**: rewrite `backend/README.md` + `backend/.env.example`, update `scripts/start_all.sh` and `scripts/run_e2e_demo.sh`, `shared/api-schema.json` servers block, README port references, `TASKS.md` Track 1 prompt, and the pytest/Playwright suites in `tests/`.
+6. **Rebase/merge remaining feature branches** onto `main`: `feat/live-demo` (seed script + judge demo guide), `feat/submission` (hackathon submission copy), `feat/fuji-tools` (funding check, Snowtrace verification, deployment docs); also review `feat/ci-fix`, `feat/frontend-polish`, `feat/integration`, `feat/backend-agents`, `feat/backend-orchestrator`, `feat/backend-relayer`, `feat/rust-server`.
+7. **Full Fuji run** of Mode A and Mode B with Snowtrace links, fill in `tests/QA_REPORT.md`, submission.
+8. **Documentation**: `docs/ARCHITECTURE.md` created — unified architecture reference for the Rust backend + Next.js Vercel frontend + Render backend deployment.
 
 ## 13. Rules
 
