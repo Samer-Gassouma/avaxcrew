@@ -766,3 +766,54 @@ article a, aside a, section p a {
     border-top: var(--line);
   }
 }
+.reconnect {
+  position: fixed;
+  bottom: 20px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: calc(100% - 32px);
+  padding: 7px 8px 7px 12px;
+  border: 1px solid #f59e0b40;
+  border-radius: 999px;
+  background: #16161bf2;
+  backdrop-filter: blur(6px);
+  color: var(--muted);
+  font-size: 12px;
+  box-shadow: 0 10px 30px #00000080;
+}
+.reconnect > svg {
+  flex: none;
+  color: #f59e0b;
+}
+.reconnect button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex: none;
+  margin-left: 2px;
+  padding: 4px 10px;
+  border: var(--line);
+  border-radius: 999px;
+  background: #ffffff0a;
+  color: #fafafa;
+  font-size: 12px;
+}
+.reconnect button:hover {
+  background: #ffffff16;
+}
+.reconnect button svg {
+  width: 13px;
+  height: 13px;
+}
+@media (max-width: 650px) {
+  .reconnect {
+    bottom: 12px;
+    gap: 6px;
+    padding: 6px 6px 6px 10px;
+    font-size: 11px;
+  }
+}
