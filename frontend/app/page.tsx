@@ -62,8 +62,30 @@ function Launcher({ open }: { open: (id: string) => void }) {
     [auth, authorize] = useState(false);
   const choices = [...sources, ...briefs];
   const demos = [
-    { key: 'A', label: 'AccessControlVault Audit', mode: 0, value: sources[1], budget: '0.5' },
-    { key: 'B', label: 'Autonomous Research Mission', mode: 1, value: briefs[0], budget: '0.4' },
+    {
+      id: 'access-control-vault',
+      key: 'A',
+      label: 'AccessControlVault Audit',
+      mode: 0,
+      value: sources[1],
+      budget: '0.5',
+    },
+    {
+      id: 'treasury-vault',
+      key: 'A',
+      label: 'TreasuryVault Audit',
+      mode: 0,
+      value: sources[2],
+      budget: '0.5',
+    },
+    {
+      id: 'yield-matrix',
+      key: 'B',
+      label: 'Autonomous Research Mission',
+      mode: 1,
+      value: briefs[0],
+      budget: '0.4',
+    },
   ];
   async function run(
     nextMode: number,
@@ -114,7 +136,7 @@ function Launcher({ open }: { open: (id: string) => void }) {
         {demos.map((p) => (
           <button
             type="button"
-            key={p.key}
+            key={p.id}
             disabled={busy}
             aria-pressed={mode === p.mode && value === p.value && budget === p.budget}
             aria-label={`Mode ${p.key}: ${p.label} — prefill and launch`}
