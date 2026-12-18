@@ -5,7 +5,6 @@ import {
   Activity,
   ArrowUpRight,
   Copy,
-  Check,
   ShieldCheck,
   Search,
   CodeXml,
@@ -14,14 +13,22 @@ import {
   Terminal,
   Radio,
   BookOpen,
-  SlidersHorizontal,
   GitBranch,
   CircleDollarSign,
-  Play,
   Users,
   FileCode,
 } from 'lucide-react';
-import type { Mission, AgentInfo, MercuryEvent } from '../../shared/types';
+import type {
+  Mission,
+  AgentInfo,
+  MercuryEvent,
+  MissionPreset,
+  PresetTarget,
+} from '../../shared/types';
+import { MissionLauncher } from './components/MissionLauncher';
+import { WorkflowPipeline, WorkflowPipelineLegend } from './components/WorkflowPipeline';
+import { ConnectionStatus } from './components/ConnectionStatus';
+import { TxPill } from './components/TxPill';
 type Run = Mission & { events: MercuryEvent[]; simulated: boolean };
 const base = (process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000').replace(/\/$/, '');
 async function api(path: string, options?: RequestInit) {
@@ -30,7 +37,6 @@ async function api(path: string, options?: RequestInit) {
   if (!r.ok) throw Error(data.error?.message || r.statusText);
   return data;
 }
-const contracts = ['VulnVault', 'AccessVault', 'TreasuryVault'];
 const fujiContracts = [
   { name: 'MercuryRegistry', address: '0xA1dB47907A7266a35dDae48f6d9d3095e75A18b6' },
   { name: 'MercuryEscrow', address: '0xa40Eba23edafa19122d79A25C8b655D82d3AFA33' },
@@ -51,120 +57,72 @@ function linked(text = '') {
 const briefs = [
   'Compare Avalanche lending markets and build a yield risk matrix with sources.',
 ];
-function Launcher({ open }: { open: (id: string) => void }) {
-  const [mode, setMode] = useState(0),
-    [value, edit] = useState(sources[0]),
-    [busy, setBusy] = useState(false),
-    [error, fail] = useState(''),
-    [budget, bid] = useState('0.5'),
-    [auth, authorize] = useState(false);
-  const choices = [...sources, ...briefs];
-  return (
-    <form
-      onSubmit={async (e) => {
-        e.preventDefault();
-        const token = new FormData(e.currentTarget).get('token');
-        setBusy(true);
-        fail('');
-        try {
-          const data = await api('missions', {
-            method: 'POST',
-            headers: {
-              'Content-Type': 'application/json',
-              ...(token ? { Authorization: 'Bearer ' + token } : {}),
-            },
-            body: JSON.stringify({
-              mode: mode ? 'mission' : 'audit',
-              budgetAvax: budget,
-              prompt: mode ? value : 'Audit and remediate this contract:\n' + value,
-              ...(!mode && {
-                title: contracts[sources.indexOf(value)] || 'Custom contract',
-                source: value,
-              }),
-            }),
-          });
-          open(data.missionId);
-        } catch (e) {
-          fail(String(e));
-          if (/authorization/i.test(String(e))) authorize(true);
-        } finally {
-          setBusy(false);
-        }
-      }}
-    >
-      <h2>
-        <SlidersHorizontal />
-        Mission launcher
-      </h2>
-      <div className="switch">
-        {['Contract audit', 'Universal'].map((x, i) => (
-          <button
-            type="button"
-            key={x}
-            aria-pressed={mode === i}
-            onClick={() => {
-              setMode(i);
-              edit(i ? briefs[0] : sources[0]);
-            }}
-          >
-            <b>{i ? 'B' : 'A'}</b>
-            {x}
-          </button>
-        ))}
-      </div>
-      <p>
-        {mode
-          ? 'Autonomous research, development and verification'
-          : 'Smart contract audit & auto-remediation'}
-      </p>
-      <label>Quick presets</label>
-      <div className="chips">
-        {[...contracts, 'B · Yield matrix'].map(
-          (name, i) => (
-            <button
-              type="button"
-              key={name}
-              aria-pressed={value === choices[i]}
-              onClick={() => {
-                setMode(i < contracts.length ? 0 : 1);
-                edit(choices[i]);
-                fail('');
-              }}
-            >
-              {name}
-            </button>
-          ),
-        )}
-      </div>
-      <label htmlFor="brief">{mode ? 'Mission brief' : 'Solidity source'}</label>
-      <textarea
-        id="brief"
-        required
-        spellCheck={false}
-        value={value}
-        onChange={(e) => edit(e.target.value)}
-      />
-      <label htmlFor="budget">Bounty</label>
-      <div className="amount">
-        <input
-          id="budget"
-          required
-          pattern="[0-9]+([.][0-9]{1,18})?"
-          inputMode="decimal"
-          value={budget}
-          onChange={(e) => bid(e.target.value)}
-        />
-        AVAX
-      </div>
-      {auth && <input required name="token" type="password" placeholder="Payment token" />}
-      {error && <p role="alert">{linked(error)}</p>}
-      <button className="launch" disabled={busy || !value.trim() || !(Number(budget) > 0)}>
-        <Play fill="currentColor" />
-        {busy ? 'Launching…' : 'Launch Mission'}
-      </button>
-    </form>
-  );
-}
+
+const presetTargets: PresetTarget[] = [
+  {
+    id: 'vuln-vault',
+    name: 'VulnVault',
+    contractName: 'VulnVault',
+    file: 'VulnVault.sol',
+    knownIssue: 'Reentrancy in withdraw()',
+    invariant: 'Balances are zeroed before transferring funds',
+    source: sources[0],
+  },
+  {
+    id: 'access-control-vault',
+    name: 'AccessControlVault',
+    contractName: 'AccessControlVault',
+    file: 'AccessControlVault.sol',
+    knownIssue: 'setTreasury and sweep have no owner check',
+    invariant: 'Only the owner can change the treasury or move funds',
+    source: sources[1],
+  },
+  {
+    id: 'treasury-vault',
+    name: 'TreasuryVault',
+    contractName: 'TreasuryVault',
+    file: 'TreasuryVault.sol',
+    knownIssue: 'withdraw() has no owner check',
+    invariant: 'Only the owner can withdraw funds from the vault',
+    source: sources[2],
+  },
+];
+
+const missionPresets: MissionPreset[] = [
+  {
+    id: 'audit-access-control',
+    mode: 'audit',
+    title: 'AccessControlVault audit',
+    prompt: 'Audit and remediate this contract: prove only the owner can change treasury or sweep funds.',
+    budgetAvax: '0.5',
+    targetId: 'access-control-vault',
+  },
+  {
+    id: 'audit-treasury',
+    mode: 'audit',
+    title: 'TreasuryVault audit',
+    prompt: 'Audit and remediate this contract: prove only the owner can withdraw funds.',
+    budgetAvax: '0.5',
+    targetId: 'treasury-vault',
+  },
+  {
+    id: 'audit-vuln-vault',
+    mode: 'audit',
+    title: 'VulnVault audit',
+    prompt: 'Audit and remediate this contract: fix the reentrancy in withdraw().',
+    budgetAvax: '0.5',
+    targetId: 'vuln-vault',
+  },
+  {
+    id: 'mission-yield-matrix',
+    mode: 'mission',
+    title: 'Yield risk matrix',
+    prompt: briefs[0],
+    budgetAvax: '0.5',
+  },
+];
+
+const presets = { targets: presetTargets, missions: missionPresets };
 function verdict(m: Run) {
   const checks = [
     ...m.events.filter((e) => e.type === 'verification.completed').map((e) => e.data?.passed),
@@ -180,27 +138,23 @@ const tone = (s: string) => (s === 'Verified' ? 'good' : s === 'Failed' ? 'bad' 
 function Workbench({ m, events, live }: { m?: Run; events: MercuryEvent[]; live: boolean }) {
   const [tab, select] = useState(0);
   const audit = m?.mode !== 'mission';
-  const times = [
-    m?.createdAt,
-    ...[1, 2].map(
-      (n) => events.find((e) => e.taskId === n && e.type === 'task.started')?.timestamp,
-    ),
-    events.find((e) => e.taskId === 2 && e.type === 'verification.completed')?.timestamp,
-    m?.ledger.at(-1)?.timestamp,
-  ];
   const done = m?.phase === 'completed',
     failed = m && ['error', 'refunded'].includes(m.phase);
-  const current = done
-    ? 5
-    : m?.phase === 'settling'
-      ? 4
-      : m?.phase === 'verifying' && times[2]
-        ? 3
-        : times[2]
-          ? 2
-          : times[1]
-            ? 1
-            : 0;
+  const phaseOrder: Mission['phase'][] = [
+    'created',
+    'planning',
+    'bidding',
+    'executing',
+    'verifying',
+    'remediating',
+    'settling',
+    'completed',
+    'refunded',
+    'error',
+  ];
+  const stage = m
+    ? Math.min(Math.max(Math.floor((phaseOrder.indexOf(m.phase) / phaseOrder.length) * 5), 0), 4)
+    : 0;
   const files = m?.tasks.flatMap((t) => t.deliverables) || [];
   const logs = m?.tasks.flatMap((t) => t.verifications) || [];
   return (
@@ -212,28 +166,19 @@ function Workbench({ m, events, live }: { m?: Run; events: MercuryEvent[]; live:
           {m?.phase || 'Idle'}
         </small>
       </h2>
-      <div className="pipeline">
-        {[
-          'Escrow funded',
-          audit ? 'Auditor' : 'Researcher',
-          audit ? 'Patcher' : 'Developer',
-          'Independent verifier',
-          'Fuji settlement',
-        ].map((s, i) => {
-          const Icon = i < current ? Check : [Wallet, Search, CodeXml, ShieldCheck, Layers][i];
-          return (
-            <div
-              key={s}
-              className={i < current ? 'good' : m && current === i ? (failed ? 'bad' : 'wait') : ''}
-            >
-              <i>
-                <Icon />
-              </i>
-              {s}
-              <time>{times[i] ? new Date(times[i]!).toLocaleTimeString('en-GB') : '—'}</time>
-            </div>
-          );
-        })}
+      <div className="hero mission-hero">
+        <div className="mission-hero-head">
+          <div>
+            <b>{audit ? 'Smart-Contract Invariant Verification & Auto-Patch' : 'Autonomous Startup Launch'}</b>
+            <p>
+              {m
+                ? `Budget ${m.budgetAvax} AVAX · Phase ${m.phase}`
+                : 'Launch a mission or select one from the ledger'}
+            </p>
+          </div>
+        </div>
+        <WorkflowPipeline currentStage={stage} />
+        <WorkflowPipelineLegend />
       </div>
       {m && (
         <p>
@@ -256,14 +201,24 @@ function Workbench({ m, events, live }: { m?: Run; events: MercuryEvent[]; live:
           );
         })}
       </nav>
-      <article>
+      <article className="workbench-panel">
         {tab === 2 ? (
           <>
             <header>{live ? 'WebSocket connected' : 'Polling fallback'}</header>
             {events.map((e) => (
-              <pre key={e.seq}>
-                {new Date(e.timestamp).toLocaleTimeString()} {e.type} {linked(e.message)}
-              </pre>
+              <div key={e.seq} className="event-row">
+                <pre>
+                  {new Date(e.timestamp).toLocaleTimeString()} {e.type} {linked(e.message)}
+                </pre>
+                {e.chain?.txHash && (
+                  <TxPill
+                    hash={e.chain.txHash}
+                    blockNumber={e.chain.blockNumber}
+                    size="sm"
+                    variant="success"
+                  />
+                )}
+              </div>
             ))}
           </>
         ) : tab === 1 ? (
@@ -375,6 +330,9 @@ export default function Page() {
     [id, open] = useState(''),
     [health, ping] = useState(waking),
     [live, connect] = useState(false),
+    [wsState, setWsState] = useState<
+      'connecting' | 'connected' | 'disconnected' | 'reconnecting' | 'demo'
+    >('connecting'),
     [stream, push] = useState<MercuryEvent[]>([]),
     [loaded, ready] = useState(false),
     [network, syncNetwork] = useState<{
@@ -429,15 +387,27 @@ export default function Page() {
         });
     }
     function start() {
+      if (closed) return;
       ws = new WebSocket(base.replace(/^http/, 'ws') + '/ws');
-      ws.onopen = () => connect(true);
+      setWsState((old) => (old === 'disconnected' || old === 'reconnecting' ? 'reconnecting' : 'connecting'));
+      ws.onopen = () => {
+        connect(true);
+        setWsState('connected');
+      };
       ws.onmessage = (e) => {
         const msg = JSON.parse(e.data);
         if (msg.event === 'mercury') push((old) => [...old.slice(-299), msg.data]);
       };
+      ws.onerror = () => {
+        connect(false);
+        if (!closed) setWsState('reconnecting');
+      };
       ws.onclose = () => {
         connect(false);
-        if (!closed) timer = window.setTimeout(start, 4000);
+        if (!closed) {
+          setWsState('reconnecting');
+          timer = window.setTimeout(start, 4000);
+        }
       };
     }
     refresh();
@@ -492,6 +462,7 @@ export default function Page() {
               {network.forgeReady ? 'Foundry Ready' : 'Sim'}
             </span>
           </div>
+          <ConnectionStatus state={wsState} />
           <span role="status" className={health.startsWith('Online') ? 'connection good' : 'connection wait'}>
             <Activity /> {health}
             {health !== waking && (live ? ' · WebSocket live' : ' · Polling')}
@@ -512,8 +483,8 @@ export default function Page() {
             );
           })}
         </div>
-        <div className="grid">
-          <Launcher open={open} />
+        <div className="dashboard-grid">
+          <MissionLauncher presets={presets} open={(selection) => open(selection.missionId)} />
           <Workbench m={m} events={events} live={live} />
         </div>
         <h2>
@@ -603,14 +574,13 @@ export default function Page() {
                       l.blockNumber == null ? (
                         <aside key={l.txHash}>Simulated</aside>
                       ) : (
-                        <a
+                        <TxPill
                           key={l.txHash}
-                          target="_blank"
-                          rel="noreferrer"
-                          href={'https://testnet.snowtrace.io/tx/' + l.txHash}
-                        >
-                          {short(l.txHash)} ↗
-                        </a>
+                          hash={l.txHash}
+                          blockNumber={l.blockNumber}
+                          size="sm"
+                          variant="success"
+                        />
                       ),
                     )}
                   </td>
