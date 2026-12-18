@@ -75,14 +75,14 @@ impl engine::EventSink for Missions {
         let _ = self.bus.send(e);
     }
 }
-struct App {
+pub(crate) struct App {
     relay: Relayer,
     missions: Arc<Missions>,
     engine: engine::Orchestrator,
     execution: tokio::sync::Mutex<()>,
     started: std::time::Instant,
 }
-type Shared = Arc<App>;
+pub(crate) type Shared = Arc<App>;
 impl App {
     fn new(relay: Relayer) -> Shared {
         let missions = Arc::new(Missions {
@@ -120,7 +120,69 @@ impl App {
             started: std::time::Instant::now(),
         })
     }
-    fn create(&self, mut r: CreateMissionRequest) -> Result<String, String> {
+    pub(crate) fn relay(&self) -> &Relayer {
+        &self.relay
+    }
+    pub(crate) fn agents_payload(&self) -> Value {
+        let agents=[WalletRole::Researcher,WalletRole::Developer,WalletRole::Verifier].map(|role|{
+let address=self.relay.0.role_address(role).to_string();
+json!({"address":address,"name":role.to_string(),"role":role,"active":true,"reputationScore":0,"capabilities":role.to_string(),"endpoint":"","stakeAvax":"0","basePriceAvax":"0","completedJobs":0,"failedJobs":0,"totalEarnedAvax":"0","balanceAvax":"0","snowtraceUrl":snowtrace_address_url(&address)})
+});
+        json!({"agents":agents})
+    }
+    pub(crate) fn mission_snapshot(&self, id: &str) -> Option<Value> {
+        self.missions
+            .records
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .get(id)
+            .map(Record::snapshot)
+    }
+    pub(crate) fn metrics_payload(&self) -> Value {
+        let c = &self.relay.0;
+        let records = self
+            .missions
+            .records
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let total_missions = records.len();
+        let mut mode_a_missions = 0;
+        let mut mode_b_missions = 0;
+        let mut completed_missions = 0;
+        let mut total_escrow_wei = 0u128;
+        for record in records.values() {
+            match record.view["mode"].as_str() {
+                Some("audit") => mode_a_missions += 1,
+                Some("mission") => mode_b_missions += 1,
+                _ => {}
+            }
+            if record.view["status"] == "settled" {
+                completed_missions += 1;
+            }
+            if let Some(budget) = record.view["budgetAvax"].as_str()
+                && let Ok(wei) = engine::avax_to_wei(budget)
+            {
+                total_escrow_wei = total_escrow_wei.saturating_add(wei);
+            }
+        }
+        let active_agents = [
+            WalletRole::Researcher,
+            WalletRole::Developer,
+            WalletRole::Verifier,
+        ]
+        .len();
+        json!({
+            "total_missions": total_missions,
+            "mode_a_missions": mode_a_missions,
+            "mode_b_missions": mode_b_missions,
+            "completed_missions": completed_missions,
+            "active_agents": active_agents,
+            "total_escrow_avax": engine::wei_to_avax(total_escrow_wei),
+            "chain_id": c.chain_id,
+            "forge_available": crate::verifier::forge_available_with(c.forge_path.as_deref().map(std::path::Path::new)),
+        })
+    }
+    pub(crate) fn create(&self, mut r: CreateMissionRequest) -> Result<String, String> {
         if matches!(r.mode, crate::types::MissionMode::Audit)
             && r.source.is_none()
             && r.target_id.is_none()
@@ -154,7 +216,7 @@ impl App {
         );
         Ok(id)
     }
-    fn claim(&self, id: &str) -> Option<Option<engine::CreateMissionRequest>> {
+    pub(crate) fn claim(&self, id: &str) -> Option<Option<engine::CreateMissionRequest>> {
         let mut records = self
             .missions
             .records
@@ -168,7 +230,11 @@ impl App {
         }
         Some(req)
     }
-    async fn execute(&self, id: &str, req: engine::CreateMissionRequest) -> Result<Value, String> {
+    pub(crate) async fn execute(
+        &self,
+        id: &str,
+        req: engine::CreateMissionRequest,
+    ) -> Result<Value, String> {
         // Serialize submissions from shared signing accounts and isolate verification workspaces.
         let _guard = self.execution.lock().await;
         let result = self.engine.run_with_id(id.to_owned(), req).await;
@@ -328,12 +394,7 @@ async fn ws(State(a): State<Shared>, upgrade: WebSocketUpgrade) -> impl IntoResp
     })
 }
 async fn agents(State(a): State<Shared>) -> Json<Value> {
-    let agents=[WalletRole::Researcher,WalletRole::Developer,WalletRole::Verifier].map(|role|{
-let address=a.relay.0.role_address(role).to_string();
-json!({"address":address,"name":role.to_string(),"role":role,"active":true,"reputationScore":0,"capabilities":role.to_string(),"endpoint":"","stakeAvax":"0","basePriceAvax":"0","completedJobs":0,"failedJobs":0,"totalEarnedAvax":"0","balanceAvax":"0","snowtraceUrl":snowtrace_address_url(&address)})
-});
-
-    Json(json!({"agents":agents}))
+    Json(a.agents_payload())
 }
 async fn missions(State(a): State<Shared>) -> Json<Value> {
     let items = a
@@ -350,57 +411,10 @@ async fn detail(
     State(a): State<Shared>,
     Path(id): Path<String>,
 ) -> Result<Json<Value>, (StatusCode, Json<ApiErrorBody>)> {
-    a.missions
-        .records
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner)
-        .get(&id)
-        .map(|r| Json(r.snapshot()))
-        .ok_or_else(unknown)
+    a.mission_snapshot(&id).map(Json).ok_or_else(unknown)
 }
 async fn metrics(State(a): State<Shared>) -> Json<Value> {
-    let c = &a.relay.0;
-    let records = a
-        .missions
-        .records
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner);
-    let total_missions = records.len();
-    let mut mode_a_missions = 0;
-    let mut mode_b_missions = 0;
-    let mut completed_missions = 0;
-    let mut total_escrow_wei = 0u128;
-    for record in records.values() {
-        match record.view["mode"].as_str() {
-            Some("audit") => mode_a_missions += 1,
-            Some("mission") => mode_b_missions += 1,
-            _ => {}
-        }
-        if record.view["status"] == "settled" {
-            completed_missions += 1;
-        }
-        if let Some(budget) = record.view["budgetAvax"].as_str()
-            && let Ok(wei) = engine::avax_to_wei(budget)
-        {
-            total_escrow_wei = total_escrow_wei.saturating_add(wei);
-        }
-    }
-    let active_agents = [
-        WalletRole::Researcher,
-        WalletRole::Developer,
-        WalletRole::Verifier,
-    ]
-    .len();
-    Json(json!({
-        "total_missions": total_missions,
-        "mode_a_missions": mode_a_missions,
-        "mode_b_missions": mode_b_missions,
-        "completed_missions": completed_missions,
-        "active_agents": active_agents,
-        "total_escrow_avax": engine::wei_to_avax(total_escrow_wei),
-        "chain_id": c.chain_id,
-        "forge_available": crate::verifier::forge_available_with(c.forge_path.as_deref().map(std::path::Path::new)),
-    }))
+    Json(a.metrics_payload())
 }
 async fn ledger(State(a): State<Shared>) -> Json<Value> {
     let mut ledger = vec![];
@@ -435,12 +449,17 @@ pub fn router(relayer: Relayer) -> Router {
         .route("/api/ledger", get(ledger))
         .route("/api/metrics", get(metrics))
         .route("/api/missions/{id}/run", axum::routing::post(run_id))
+        .route("/mcp", get(crate::mcp::handle_get).post(crate::mcp::handle_post))
         .route("/ws", get(ws))
         .layer(
             CorsLayer::new()
                 .allow_origin(AllowOrigin::predicate(cors_allows))
                 .allow_methods([Method::GET, Method::POST])
-                .allow_headers([header::CONTENT_TYPE, header::AUTHORIZATION]),
+                .allow_headers([
+                    header::CONTENT_TYPE,
+                    header::AUTHORIZATION,
+                    header::ACCEPT,
+                ]),
         )
         .with_state(App::new(relayer))
 }
