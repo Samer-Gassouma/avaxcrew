@@ -1,193 +1,246 @@
 /**
- * Shared types for the AvaxCrew backend and frontend.
+ * Shared types for the MERCURY backend and frontend.
  * Import from both sides as a relative path: ../../shared/types
  * Keep this file free of runtime dependencies.
+ * The canonical description of the API and event schema is CONTEXT.md.
  */
 
 export const FUJI_CHAIN_ID = 43113 as const;
+export const FUJI_RPC_URL = "https://api.avax-test.network/ext/bc/C/rpc";
 export const SNOWTRACE_TX_BASE = "https://testnet.snowtrace.io/tx/";
 export const SNOWTRACE_ADDRESS_BASE = "https://testnet.snowtrace.io/address/";
 
-export type AgentRole = "research" | "auditor" | "strategist";
+/** audit = Smart-Contract Invariant Verification & Auto-Remediation; mission = general Research -> Build -> Verify. */
+export type MissionMode = "audit" | "mission";
 
-/** Mirrors AgentEscrow.JobStatus onchain. */
-export type JobStatus = "Open" | "Assigned" | "Submitted" | "Completed" | "Refunded";
+export type AgentRole = "buyer" | "researcher" | "developer" | "verifier";
 
-export type Verdict = "approved" | "rejected";
+export type WalletRole = "buyer" | "researcher" | "developer" | "verifier";
 
-export interface AgentInfo {
-  role: AgentRole;
-  name: string;
-  /** Human description shown in the dashboard. */
-  description: string;
-  address: string;
-  /** Balance in AVAX, decimal string. */
-  balanceAvax: string;
-  registered: boolean;
-  completedJobs: number;
-  totalEarnedAvax: string;
-  /** Average verifier score, 0-100. */
-  reputation: number;
-  snowtraceUrl: string;
-}
+/** Mirrors MercuryEscrow.TaskStatus onchain (index = enum value). */
+export type TaskStatus = "None" | "Open" | "Assigned" | "Submitted" | "Completed" | "Failed" | "Cancelled";
 
-export interface SystemWallet {
-  role: "orchestrator" | "verifier" | "deployer";
-  address: string;
-  balanceAvax: string;
-}
-
-export interface TxRefs {
-  createJob?: string;
-  assignAgent?: string;
-  submitDeliverable?: string;
-  verifyAndRelease?: string;
-}
-
-export interface JobVerdict {
-  score: number;
-  verdict: Verdict;
-  /** Short explanation written by the verifier agent. */
-  reasoning: string;
-  /** Address that received the bounty (agent if approved, requester if refunded). */
-  paidTo: string;
-  amountAvax: string;
-}
-
-export interface Job {
-  /** Backend job id (uuid). */
-  id: string;
-  /** Onchain job id from AgentEscrow, set once createJob confirms. */
-  onchainJobId?: number;
-  prompt: string;
-  bountyAvax: string;
-  /** Role requested by the user, if any. */
-  requestedRole?: AgentRole;
-  /** Role chosen by the orchestrator. */
-  assignedRole?: AgentRole;
-  assignedAgent?: string;
-  /** Why the orchestrator picked this agent. */
-  selectionReason?: string;
-  status: JobStatus;
-  /** keccak256 of the prompt. */
-  goalHash?: string;
-  /** keccak256 of the deliverable text. */
-  deliverableHash?: string;
-  deliverableURI?: string;
-  /** Full deliverable text (markdown). */
-  deliverable?: string;
-  verdict?: JobVerdict;
-  txs: TxRefs;
-  createdAt: string;
-  updatedAt: string;
-  error?: string;
-}
-
-export type StepType =
-  | "job_received"
-  | "orchestrator_planning"
-  | "bounty_locking"
-  | "bounty_locked"
-  | "agent_selected"
-  | "agent_assigned"
-  | "agent_working"
-  | "deliverable_ready"
-  | "deliverable_submitted"
+/** Backend-side lifecycle of a mission, finer than the onchain state. */
+export type MissionPhase =
+  | "created"
+  | "planning"
+  | "bidding"
+  | "executing"
   | "verifying"
-  | "verified"
+  | "remediating"
   | "settling"
-  | "settled"
+  | "completed"
   | "refunded"
   | "error";
 
-export interface StepEvent {
-  jobId: string;
-  step: StepType;
-  /** Who produced the step. */
-  actor: "requester" | "orchestrator" | "research" | "auditor" | "strategist" | "verifier" | "chain";
-  message: string;
-  status?: JobStatus;
-  txHash?: string;
-  snowtraceUrl?: string;
-  /** Optional structured payload (deliverable preview, score, etc.). */
-  data?: Record<string, unknown>;
+export type Severity = "critical" | "high" | "medium" | "low" | "info";
+
+export interface AgentInfo {
+  address: string;
+  name: string;
+  role: string;
+  capabilities: string;
+  /** Decimal AVAX string. */
+  basePriceAvax: string;
+  endpoint: string;
+  stakeAvax: string;
+  completedJobs: number;
+  failedJobs: number;
+  /** 0..1000, starts at 100. */
+  reputationScore: number;
+  totalEarnedAvax: string;
+  active: boolean;
+  /** Wallet balance, decimal AVAX string. */
+  balanceAvax: string;
+  snowtraceUrl: string;
+}
+
+export interface ProposalInfo {
+  proposalId: number;
+  taskId: number;
+  agent: string;
+  agentName: string;
+  priceAvax: string;
+  proposalHash: string;
+  summary: string;
+  accepted: boolean;
+}
+
+export interface CheckResult {
+  name: string;
+  passed: boolean;
+  detail: string;
+}
+
+export interface VerificationReport {
+  taskId: number;
+  passed: boolean;
+  /** "forge" for deterministic Foundry runs, "checks" for general acceptance checks. */
+  kind: "forge" | "checks";
+  command: string;
+  exitCode: number | null;
+  output: string;
+  checks: CheckResult[];
+  verificationHash: string;
+  notes: string;
+  attempt: number;
+}
+
+export interface Deliverable {
+  taskId: number;
+  kind: "report" | "source" | "patch" | "test" | "artifact";
+  title: string;
+  /** Markdown or source code. */
+  content: string;
+  language?: string;
+  deliverableHash: string;
+  evidenceHash: string;
+  attempt: number;
+}
+
+export interface Finding {
+  id: string;
+  title: string;
+  severity: Severity;
+  description: string;
+  invariant: string;
+  proven: boolean;
+  remediated: boolean;
+}
+
+export interface TaskInfo {
+  taskId: number;
+  missionId: number;
+  title: string;
+  kind: "research" | "audit" | "develop" | "remediate" | "verify";
+  status: TaskStatus;
+  verifier: string;
+  specialist: string | null;
+  priceAvax: string | null;
+  maxBudgetAvax: string;
+  maxRetries: number;
+  retryCount: number;
+  proposals: ProposalInfo[];
+  deliverables: Deliverable[];
+  verifications: VerificationReport[];
+}
+
+export interface LedgerEntry {
+  step: MercuryEventType;
+  txHash: string;
+  snowtraceUrl: string;
+  blockNumber: number | null;
+  from: string;
+  to: string | null;
+  valueAvax: string;
   timestamp: string;
 }
 
-// ------------------------------------------------------------ API payloads
+export interface Mission {
+  id: string;
+  onchainMissionId: number | null;
+  mode: MissionMode;
+  title: string;
+  prompt: string;
+  budgetAvax: string;
+  phase: MissionPhase;
+  targetId: string | null;
+  tasks: TaskInfo[];
+  findings: Finding[];
+  ledger: LedgerEntry[];
+  result: { summary: string; spentAvax: string; refundedAvax: string } | null;
+  error: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
 
-export interface HealthResponse {
-  ok: boolean;
-  service: "avaxcrew";
-  chainId: number;
-  contractAddress: string | null;
-  uptimeSeconds: number;
+export interface CreateMissionRequest {
+  mode: MissionMode;
+  title?: string;
+  prompt: string;
+  budgetAvax: string;
+  /** audit mode: preset target id ("access-control-vault" | "accounting-pool") or omit when source is given. */
+  targetId?: string;
+  /** audit mode: custom Solidity source. */
+  source?: string;
+  maxRetries?: number;
+  deadlineMinutes?: number;
 }
 
 export interface StatusResponse {
+  ok: boolean;
   chainId: number;
   network: "avalanche-fuji";
   rpcUrl: string;
-  contractAddress: string | null;
-  contractSnowtraceUrl: string | null;
-  passScore: number;
+  registryAddress: string | null;
+  escrowAddress: string | null;
+  escrowBalanceAvax: string;
+  contractsDeployed: boolean;
+  forgeAvailable: boolean;
+  llmProvider: string;
   agents: AgentInfo[];
-  systemWallets: SystemWallet[];
-  llmProvider: "openai" | "gemini" | "none";
 }
 
-export interface CreateJobRequest {
-  prompt: string;
-  /** Decimal AVAX amount as string, e.g. "0.01". */
-  bountyAvax: string;
-  agentRole?: AgentRole;
-}
-
-export interface CreateJobResponse {
+export interface PresetTarget {
   id: string;
-  status: JobStatus;
-  streamUrl: string;
+  name: string;
+  contractName: string;
+  file: string;
+  knownIssue: string;
+  invariant: string;
+  source: string;
 }
 
-export interface JobsResponse {
-  jobs: Job[];
-}
-
-export interface ApiError {
-  error: string;
-}
-
-export interface DemoPreset {
+export interface MissionPreset {
   id: string;
+  mode: MissionMode;
   title: string;
   prompt: string;
-  bountyAvax: string;
-  agentRole: AgentRole;
+  budgetAvax: string;
+  targetId?: string;
 }
 
-export const DEMO_PRESETS: DemoPreset[] = [
-  {
-    id: "research-subnets",
-    title: "Research: Avalanche L1 landscape",
-    prompt:
-      "Research the current Avalanche L1 (subnet) landscape: name five notable L1s, what each is used for, and why builders choose Avalanche. Return a concise markdown brief with sources.",
-    bountyAvax: "0.01",
-    agentRole: "research",
-  },
-  {
-    id: "audit-contract",
-    title: "Audit: escrow contract review",
-    prompt:
-      "Audit a simple Solidity escrow contract that lets a buyer deposit ETH, release to the seller, or refund the buyer. List vulnerabilities, severity, and concrete fixes with code snippets.",
-    bountyAvax: "0.02",
-    agentRole: "auditor",
-  },
-  {
-    id: "strategy-gtm",
-    title: "Strategy: go-to-market for an agent payments protocol",
-    prompt:
-      "Design a 90-day go-to-market strategy for a protocol where AI agents hire and pay each other onchain. Include target users, channels, milestones and KPIs.",
-    bountyAvax: "0.015",
-    agentRole: "strategist",
-  },
-];
+/** WebSocket event types streamed on /ws/missions/{id}. */
+export type MercuryEventType =
+  | "mission.created"
+  | "mission.planned"
+  | "agent.discovered"
+  | "task.created"
+  | "proposal.submitted"
+  | "proposal.accepted"
+  | "task.started"
+  | "agent.log"
+  | "deliverable.submitted"
+  | "verification.output"
+  | "verification.completed"
+  | "finding.reported"
+  | "remediation.proposed"
+  | "task.retry"
+  | "task.settled"
+  | "reputation.updated"
+  | "budget.refunded"
+  | "mission.completed"
+  | "mission.error";
+
+export interface ChainRef {
+  txHash: string;
+  snowtraceUrl: string;
+  blockNumber: number | null;
+}
+
+export interface MercuryEvent<T = Record<string, unknown>> {
+  seq: number;
+  missionId: string;
+  type: MercuryEventType;
+  timestamp: string;
+  actor: WalletRole | "system";
+  message: string;
+  taskId?: number;
+  chain?: ChainRef;
+  data: T;
+}
+
+export interface WsServerMessage {
+  event: "snapshot" | "mercury" | "done";
+  data: unknown;
+}

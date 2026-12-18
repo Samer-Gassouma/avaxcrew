@@ -20,3 +20,8 @@ contracts/broadcast/
 # misc
 .DS_Store
 *.log
+deploy_fuji.log
+
+# foundry artifacts
+broadcast/
+cache/
