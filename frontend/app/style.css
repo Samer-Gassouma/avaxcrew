@@ -1,0 +1,197 @@
+@import 'tailwindcss';
+:root {
+  color-scheme: dark;
+  --mint: #5bf3c6;
+  --edge: #243443;
+}
+body {
+  background: radial-gradient(ellipse at top left, #102532, transparent 55%), #070c13;
+  color: #9bb1c4;
+  font:
+    14px/1.55 Arial,
+    sans-serif;
+}
+main {
+  max-width: 1500px;
+  margin: auto;
+  padding: 0 3vw 40px;
+  overflow-wrap: anywhere;
+}
+header,
+h1,
+h2 {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: #edf8ff;
+  font-weight: bold;
+}
+header {
+  flex-wrap: wrap;
+  gap: 22px;
+  border-bottom: 1px solid var(--edge);
+  margin-bottom: 22px;
+  padding: 20px 0;
+  font-size: 13px;
+}
+h1 {
+  letter-spacing: 5px;
+  font-size: 19px;
+  margin-right: auto;
+}
+svg,
+b,
+small,
+a,
+.console {
+  color: var(--mint);
+}
+h1 svg {
+  width: 34px;
+  height: 34px;
+}
+h2 {
+  font-size: 17px;
+  margin-bottom: 16px;
+}
+h2 svg {
+  width: 19px;
+}
+h3 {
+  font-size: 20px;
+  color: white;
+  font-weight: 600;
+}
+section,
+form,
+article,
+button,
+input,
+select,
+textarea,
+details,
+.console {
+  background: #0e1722;
+  border: 1px solid var(--edge);
+  border-radius: 12px;
+  padding: 18px;
+  margin-bottom: 16px;
+}
+article,
+details,
+.console,
+input,
+select,
+textarea {
+  background: #070e17;
+  padding: 11px;
+  border-radius: 7px;
+  margin: 7px 0;
+}
+.hero {
+  background:
+    radial-gradient(circle at 86% 50%, #39fcca33, transparent 25%),
+    repeating-radial-gradient(
+      circle at 86% 50%,
+      transparent 0 17px,
+      #59d3cf24 18px,
+      transparent 19px
+    ),
+    linear-gradient(110deg, #10232d, #09202b);
+  padding: 26px;
+}
+.hero h3 {
+  font-size: 28px;
+}
+small,
+time,
+label,
+th {
+  font: 11px/1.6 monospace;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+}
+small,
+label {
+  display: block;
+  margin: 6px 0;
+}
+button,
+summary {
+  cursor: pointer;
+  color: white;
+}
+button {
+  background: #142030;
+  padding: 9px;
+  text-align: left;
+  font-size: 13px;
+  border-radius: 7px;
+  margin: 4px 0;
+}
+button:hover,
+button[aria-pressed='true'] {
+  border-color: var(--mint);
+  background: #103032;
+}
+input,
+select,
+textarea {
+  width: 100%;
+  color: white;
+  font: 14px/1.5 Arial;
+  letter-spacing: normal;
+  text-transform: none;
+}
+textarea {
+  min-height: 76px;
+}
+.launch {
+  width: 100%;
+  background: var(--mint);
+  color: #061721;
+  text-align: center;
+  font-weight: bold;
+  font-size: 15px;
+  padding: 12px;
+}
+.launch:hover {
+  background: #a2ffeb;
+}
+button:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+.scroll {
+  max-height: 340px;
+  overflow: auto;
+  min-height: 80px;
+}
+.console,
+pre {
+  font: 13px/1.65 monospace;
+  white-space: pre-wrap;
+}
+p,
+td,
+th {
+  padding: 7px 4px;
+  border-bottom: 1px solid var(--edge);
+}
+table,
+progress {
+  width: 100%;
+  text-align: left;
+  white-space: nowrap;
+}
+progress {
+  accent-color: var(--mint);
+  height: 6px;
+}
+strong,
+.bad {
+  color: #ff8797;
+}
+a:hover {
+  text-decoration: underline;
+}
