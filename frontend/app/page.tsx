@@ -23,8 +23,18 @@ import {
   WifiOff,
   RefreshCw,
 } from 'lucide-react';
-import type { Mission, AgentInfo, MercuryEvent } from '../../shared/types';
+import type {
+  Mission,
+  AgentInfo,
+  MercuryEvent,
+  MissionPreset,
+  PresetTarget,
+} from '../../shared/types';
 import OnChainProofModal from '../src/components/OnChainProofModal';
+import { MissionLauncher } from './components/MissionLauncher';
+import { WorkflowPipeline, WorkflowPipelineLegend } from './components/WorkflowPipeline';
+import { ConnectionStatus } from './components/ConnectionStatus';
+import { TxPill } from './components/TxPill';
 type Run = Mission & { events: MercuryEvent[]; simulated: boolean };
 const base = (process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000').replace(/\/$/, '');
 async function api(path: string, options?: RequestInit) {
@@ -56,6 +66,72 @@ function linked(text = '') {
 const briefs = [
   'Compare Avalanche lending markets and build a yield risk matrix with sources.',
 ];
+
+const presetTargets: PresetTarget[] = [
+  {
+    id: 'vuln-vault',
+    name: 'VulnVault',
+    contractName: 'VulnVault',
+    file: 'VulnVault.sol',
+    knownIssue: 'Reentrancy in withdraw()',
+    invariant: 'Balances are zeroed before transferring funds',
+    source: sources[0],
+  },
+  {
+    id: 'access-control-vault',
+    name: 'AccessControlVault',
+    contractName: 'AccessControlVault',
+    file: 'AccessControlVault.sol',
+    knownIssue: 'setTreasury and sweep have no owner check',
+    invariant: 'Only the owner can change the treasury or move funds',
+    source: sources[1],
+  },
+  {
+    id: 'treasury-vault',
+    name: 'TreasuryVault',
+    contractName: 'TreasuryVault',
+    file: 'TreasuryVault.sol',
+    knownIssue: 'withdraw() has no owner check',
+    invariant: 'Only the owner can withdraw funds from the vault',
+    source: sources[2],
+  },
+];
+
+const missionPresets: MissionPreset[] = [
+  {
+    id: 'audit-access-control',
+    mode: 'audit',
+    title: 'AccessControlVault audit',
+    prompt: 'Audit and remediate this contract: prove only the owner can change treasury or sweep funds.',
+    budgetAvax: '0.5',
+    targetId: 'access-control-vault',
+  },
+  {
+    id: 'audit-treasury',
+    mode: 'audit',
+    title: 'TreasuryVault audit',
+    prompt: 'Audit and remediate this contract: prove only the owner can withdraw funds.',
+    budgetAvax: '0.5',
+    targetId: 'treasury-vault',
+  },
+  {
+    id: 'audit-vuln-vault',
+    mode: 'audit',
+    title: 'VulnVault audit',
+    prompt: 'Audit and remediate this contract: fix the reentrancy in withdraw().',
+    budgetAvax: '0.5',
+    targetId: 'vuln-vault',
+  },
+  {
+    id: 'mission-yield-matrix',
+    mode: 'mission',
+    title: 'Yield risk matrix',
+    prompt: briefs[0],
+    budgetAvax: '0.5',
+  },
+];
+
+const presets = { targets: presetTargets, missions: missionPresets };
 function Launcher({ open }: { open: (id: string) => void }) {
   const [mode, setMode] = useState(0),
     [value, edit] = useState(sources[0]),
@@ -334,6 +410,21 @@ function Workbench({
   ];
   const done = m?.phase === 'completed',
     failed = m && ['error', 'refunded'].includes(m.phase);
+  const phaseOrder: Mission['phase'][] = [
+    'created',
+    'planning',
+    'bidding',
+    'executing',
+    'verifying',
+    'remediating',
+    'settling',
+    'completed',
+    'refunded',
+    'error',
+  ];
+  const stage = m
+    ? Math.min(Math.max(Math.floor((phaseOrder.indexOf(m.phase) / phaseOrder.length) * 5), 0), 4)
+    : 0;
   const current = done
     ? 5
     : m?.phase === 'settling'
@@ -356,6 +447,20 @@ function Workbench({
           {m?.phase || 'Idle'}
         </small>
       </h2>
+      <div className="hero mission-hero">
+        <div className="mission-hero-head">
+          <div>
+            <b>{audit ? 'Smart-Contract Invariant Verification & Auto-Patch' : 'Autonomous Startup Launch'}</b>
+            <p>
+              {m
+                ? `Budget ${m.budgetAvax} AVAX · Phase ${m.phase}`
+                : 'Launch a mission or select one from the ledger'}
+            </p>
+          </div>
+        </div>
+        <WorkflowPipeline currentStage={stage} />
+        <WorkflowPipelineLegend />
+      </div>
       <div className="pipeline">
         {[
           'Escrow funded',
@@ -401,14 +506,24 @@ function Workbench({
           );
         })}
       </nav>
-      <article>
+      <article className="workbench-panel">
         {tab === 2 ? (
           <>
             <header>{live ? 'WebSocket connected' : 'Polling fallback'}</header>
             {events.map((e) => (
-              <pre key={e.seq}>
-                {new Date(e.timestamp).toLocaleTimeString()} {e.type} {linked(e.message)}
-              </pre>
+              <div key={e.seq} className="event-row">
+                <pre>
+                  {new Date(e.timestamp).toLocaleTimeString()} {e.type} {linked(e.message)}
+                </pre>
+                {e.chain?.txHash && (
+                  <TxPill
+                    hash={e.chain.txHash}
+                    blockNumber={e.chain.blockNumber}
+                    size="sm"
+                    variant="success"
+                  />
+                )}
+              </div>
             ))}
           </>
         ) : tab === 1 ? (
@@ -521,6 +636,9 @@ export default function Page() {
     [health, ping] = useState(waking),
     [proofOpen, setProofOpen] = useState(false),
     [live, connect] = useState(false),
+    [wsState, setWsState] = useState<
+      'connecting' | 'connected' | 'disconnected' | 'reconnecting' | 'demo'
+    >('connecting'),
     [stream, push] = useState<MercuryEvent[]>([]),
     [loaded, ready] = useState(false),
     [offline, reconnect] = useState(false),
@@ -590,15 +708,29 @@ export default function Page() {
         });
     }
     function start() {
+      if (closed) return;
       ws = new WebSocket(base.replace(/^http/, 'ws') + '/ws');
-      ws.onopen = () => connect(true);
+      setWsState((old) =>
+        old === 'disconnected' || old === 'reconnecting' ? 'reconnecting' : 'connecting',
+      );
+      ws.onopen = () => {
+        connect(true);
+        setWsState('connected');
+      };
       ws.onmessage = (e) => {
         const msg = JSON.parse(e.data);
         if (msg.event === 'mercury') push((old) => [...old.slice(-299), msg.data]);
       };
+      ws.onerror = () => {
+        connect(false);
+        if (!closed) setWsState('reconnecting');
+      };
       ws.onclose = () => {
         connect(false);
-        if (!closed) timer = window.setTimeout(start, 4000);
+        if (!closed) {
+          setWsState('reconnecting');
+          timer = window.setTimeout(start, 4000);
+        }
       };
     }
     refresh();
@@ -653,6 +785,7 @@ export default function Page() {
               {network.forgeReady ? 'Foundry Ready' : 'Sim'}
             </span>
           </div>
+          <ConnectionStatus state={wsState} />
           <button
             type="button"
             className="proof-trigger"
@@ -692,8 +825,11 @@ export default function Page() {
             );
           })}
         </div>
-        <div className="grid">
-          <Launcher open={open} />
+        <div className="grid dashboard-grid">
+          <div className="launcher-stack">
+            <Launcher open={open} />
+            <MissionLauncher presets={presets} open={(selection) => open(selection.missionId)} />
+          </div>
           <Workbench
             m={m}
             events={events}
@@ -789,14 +925,13 @@ export default function Page() {
                       l.blockNumber == null ? (
                         <aside key={l.txHash}>Simulated</aside>
                       ) : (
-                        <a
+                        <TxPill
                           key={l.txHash}
-                          target="_blank"
-                          rel="noreferrer"
-                          href={'https://testnet.snowtrace.io/tx/' + l.txHash}
-                        >
-                          {short(l.txHash)} ↗
-                        </a>
+                          hash={l.txHash}
+                          blockNumber={l.blockNumber}
+                          size="sm"
+                          variant="success"
+                        />
                       ),
                     )}
                   </td>
