@@ -355,6 +355,50 @@ async fn detail(
         .map(|r| Json(r.snapshot()))
         .ok_or_else(unknown)
 }
+async fn metrics(State(a): State<Shared>) -> Json<Value> {
+    let c = &a.relay.0;
+    let records = a
+        .missions
+        .records
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let total_missions = records.len();
+    let mut mode_a_missions = 0;
+    let mut mode_b_missions = 0;
+    let mut completed_missions = 0;
+    let mut total_escrow_wei = 0u128;
+    for record in records.values() {
+        match record.view["mode"].as_str() {
+            Some("audit") => mode_a_missions += 1,
+            Some("mission") => mode_b_missions += 1,
+            _ => {}
+        }
+        if record.view["status"] == "settled" {
+            completed_missions += 1;
+        }
+        if let Some(budget) = record.view["budgetAvax"].as_str()
+            && let Ok(wei) = engine::avax_to_wei(budget)
+        {
+            total_escrow_wei = total_escrow_wei.saturating_add(wei);
+        }
+    }
+    let active_agents = [
+        WalletRole::Researcher,
+        WalletRole::Developer,
+        WalletRole::Verifier,
+    ]
+    .len();
+    Json(json!({
+        "total_missions": total_missions,
+        "mode_a_missions": mode_a_missions,
+        "mode_b_missions": mode_b_missions,
+        "completed_missions": completed_missions,
+        "active_agents": active_agents,
+        "total_escrow_avax": engine::wei_to_avax(total_escrow_wei),
+        "chain_id": c.chain_id,
+        "forge_available": crate::verifier::forge_available_with(c.forge_path.as_deref().map(std::path::Path::new)),
+    }))
+}
 async fn ledger(State(a): State<Shared>) -> Json<Value> {
     let mut ledger = vec![];
     for (id, r) in a
@@ -385,6 +429,7 @@ pub fn router(relayer: Relayer) -> Router {
         .route("/api/missions", get(missions).post(create))
         .route("/api/missions/{id}", get(detail))
         .route("/api/ledger", get(ledger))
+        .route("/api/metrics", get(metrics))
         .route("/api/missions/{id}/run", axum::routing::post(run_id))
         .route("/ws", get(ws))
         .layer(
@@ -505,6 +550,28 @@ mod tests {
         assert_eq!(body["forgeAvailable"], false);
 
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[tokio::test]
+    async fn metrics_reports_protocol_schema() {
+        let mut config = Config::load();
+        config.force_simulated = true;
+        let chain_id = config.chain_id;
+        let response = router(Relayer(config))
+            .oneshot(Request::get("/api/metrics").body(Body::empty()).unwrap())
+            .await
+            .unwrap();
+        assert_eq!(response.status(), 200);
+        let body: Value =
+            serde_json::from_slice(&to_bytes(response.into_body(), 1024).await.unwrap()).unwrap();
+        assert!(body["total_missions"].is_u64());
+        assert!(body["mode_a_missions"].is_u64());
+        assert!(body["mode_b_missions"].is_u64());
+        assert!(body["completed_missions"].is_u64());
+        assert!(body["active_agents"].is_u64());
+        assert!(body["total_escrow_avax"].is_string());
+        assert_eq!(body["chain_id"], chain_id);
+        assert!(body["forge_available"].is_boolean());
     }
 
     #[tokio::test]
