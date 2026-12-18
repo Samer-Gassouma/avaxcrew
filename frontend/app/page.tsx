@@ -157,7 +157,7 @@ function Launcher({ open }: { open: (id: string) => void }) {
         AVAX
       </div>
       {auth && <input required name="token" type="password" placeholder="Payment token" />}
-      {error && <p role="alert">{error}</p>}
+      {error && <p role="alert">{linked(error)}</p>}
       <button className="launch" disabled={busy || !value.trim() || !(Number(budget) > 0)}>
         <Play fill="currentColor" />
         {busy ? 'Launching…' : 'Launch Mission'}
@@ -271,7 +271,7 @@ function Workbench({ m, events, live }: { m?: Run; events: MercuryEvent[]; live:
             {!logs.length && <header>No verification log received</header>}
             {logs.map((v, i) => (
               <pre key={i} className={v.passed ? 'good' : 'bad'}>
-                {v.command} · {v.passed ? 'PASS' : 'FAIL'}
+                {linked(v.command)} · {v.passed ? 'PASS' : 'FAIL'}
                 {'\n'}
                 {linked(v.output)}
               </pre>
