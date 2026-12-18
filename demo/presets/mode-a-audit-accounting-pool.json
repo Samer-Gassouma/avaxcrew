@@ -1,0 +1,38 @@
+{
+  "mode": "audit",
+  "title": "Audit AccountingPool - Invariant Verification & Auto-Remediation",
+  "budgetAvax": "0.5",
+  "target": {
+    "presetId": "accounting-pool",
+    "contractName": "AccountingPool",
+    "source": "// SPDX-License-Identifier: MIT\npragma solidity ^0.8.24;\n\ninterface IAuditTarget {\n    function pause() external;\n    function paused() external view returns (bool);\n}\n\n/// @title AccountingPool\n/// @notice Demo pooled deposit contract that pays a fixed bonus on withdrawal.\n/// Invariant under test: the sum of recorded balances never exceeds the pool balance,\n/// and no depositor can withdraw more than it deposited plus its own share of funds.\n/// Known issue: the withdrawal bonus is paid out but never debited from the caller's\n/// recorded balance, so repeated withdrawals pay out more than was deposited.\ncontract AccountingPool is IAuditTarget {\n    uint256 public constant BONUS_BPS = 2500; // 25% bonus added to each withdrawal\n\n    address public owner;\n    bool public paused;\n    uint256 public totalAccounted;\n    mapping(address => uint256) public balances;\n\n    error NotOwner();\n    error Paused();\n    error InsufficientBalance();\n    error TransferFailed();\n\n    constructor() {\n        owner = msg.sender;\n    }\n\n    function deposit() external payable {\n        if (paused) revert Paused();\n        balances[msg.sender] += msg.value;\n        totalAccounted += msg.value;\n    }\n\n    // BUG: payout = amount + bonus, but only `amount` is debited from the balance.\n    function withdraw(uint256 amount) external {\n        if (paused) revert Paused();\n        if (balances[msg.sender] < amount) revert InsufficientBalance();\n        uint256 bonus = (amount * BONUS_BPS) / 10_000;\n        balances[msg.sender] -= amount;\n        totalAccounted -= amount;\n        (bool ok,) = msg.sender.call{value: amount + bonus}(\"\");\n        if (!ok) revert TransferFailed();\n    }\n\n    function pause() external {\n        if (msg.sender != owner) revert NotOwner();\n        paused = true;\n    }\n\n    function totalBalance() external view returns (uint256) {\n        return address(this).balance;\n    }\n}\n",
+    "invariant": "At all times: (1) totalAccounted <= address(this).balance (pool is solvent), (2) for any user, cumulative withdrawals + bonus <= deposits. No user can extract more value than they deposited plus their fair share of the bonus pool.",
+    "knownIssue": "Withdrawal pays amount + 25% bonus but only debits 'amount' from user balance. A user can repeatedly withdraw small amounts to drain the pool, each time collecting the bonus without it being accounted for."
+  },
+  "tasks": [
+    {
+      "title": "Write Foundry invariant test for AccountingPool",
+      "kind": "audit",
+      "maxBudgetAvax": "0.15",
+      "maxRetries": 2,
+      "spec": "Create a Foundry invariant test that verifies: (1) totalAccounted <= pool balance at all times, (2) no user can withdraw more than their deposit + proportional bonus. The test must fail on the buggy contract, proving the vulnerability on the EVM.",
+      "verifier": "0x375D6b9161C1Cd82129d2AE989a162E4B7084809"
+    },
+    {
+      "title": "Propose minimal patch to fix accounting",
+      "kind": "remediation",
+      "maxBudgetAvax": "0.2",
+      "maxRetries": 2,
+      "spec": "Produce a minimal patched version of AccountingPool that correctly debits the bonus from the user's balance (or tracks bonus separately). The patch must pass the same invariant test and not break existing functionality (deposit, pause, totalBalance).",
+      "verifier": "0x375D6b9161C1Cd82129d2AE989a162E4B7084809"
+    },
+    {
+      "title": "Re-verify patched contract with invariant test + functional tests",
+      "kind": "verification",
+      "maxBudgetAvax": "0.1",
+      "maxRetries": 1,
+      "spec": "Run the identical invariant test against the patched contract. Also run functional tests: deposit works, pause works (owner only), totalBalance returns correct value, legitimate withdrawals work correctly. All tests must pass.",
+      "verifier": "0x375D6b9161C1Cd82129d2AE989a162E4B7084809"
+    }
+  ]
+}

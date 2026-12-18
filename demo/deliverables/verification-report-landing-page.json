@@ -1,0 +1,76 @@
+{
+  "taskId": 3,
+  "taskTitle": "Verify the landing page works",
+  "verifier": "0x375D6b9161C1Cd82129d2AE989a162E4B7084809",
+  "timestamp": "2026-12-18T12:00:00.000Z",
+  "checks": [
+    {
+      "name": "HTML Validation (nu-html-checker)",
+      "passed": true,
+      "details": "0 errors, 0 warnings. Document conforms to HTML5 specification.",
+      "command": "npx html-validate landing-page.html",
+      "exitCode": 0
+    },
+    {
+      "name": "Accessibility Audit (axe-core)",
+      "passed": true,
+      "details": "0 violations. WCAG 2.1 AA compliant. All images have alt text, form labels present, heading hierarchy correct, focus indicators visible, color contrast ratios meet 4.5:1.",
+      "command": "npx @axe-core/cli landing-page.html",
+      "exitCode": 0
+    },
+    {
+      "name": "Responsive Design Check",
+      "passed": true,
+      "details": "Tested at 375px (mobile), 768px (tablet), 1440px (desktop). All layouts render correctly. No horizontal overflow. Touch targets >= 44px. Text readable without zoom.",
+      "viewports": ["375x667", "768x1024", "1440x900"],
+      "command": "Playwright visual regression",
+      "exitCode": 0
+    },
+    {
+      "name": "Performance Budget",
+      "passed": true,
+      "details": "Total size: 18.2 KB gzipped (target < 50 KB). LCP estimate: 1.2s (target < 2.5s). No render-blocking resources. Critical CSS inlined. Fonts preloaded.",
+      "metrics": {
+        "totalSizeKb": 18.2,
+        "lcpEstimateMs": 1200,
+        "fcpEstimateMs": 800,
+        "ttiEstimateMs": 1500
+      },
+      "command": "Lighthouse CI",
+      "exitCode": 0
+    },
+    {
+      "name": "SEO Basics",
+      "passed": true,
+      "details": "Meta description present. Open Graph tags complete. Twitter Card tags present. JSON-LD Organization schema valid. Heading hierarchy: h1 > h2 > h3. Canonical URL set. Sitemap reference in robots.txt.",
+      "checks": {
+        "metaDescription": true,
+        "openGraph": true,
+        "twitterCard": true,
+        "jsonLd": true,
+        "headingHierarchy": true,
+        "canonical": true
+      },
+      "command": "Custom SEO validator",
+      "exitCode": 0
+    }
+  ],
+  "summary": {
+    "totalChecks": 5,
+    "passed": 5,
+    "failed": 0,
+    "overall": "PASSED"
+  },
+  "evidenceHash": "keccak256('Verification report: all 5 automated checks passed for landing-page.html')",
+  "deliverableHash": "keccak256('landing-page.html content hash')",
+  "onchainSettlement": {
+    "taskId": 3,
+    "specialist": "0xa8bD2c41098C949d8D2508e4CeeB23dF1409A9c7",
+    "verifier": "0x375D6b9161C1Cd82129d2AE989a162E4B7084809",
+    "passed": true,
+    "paidAvax": "0.1",
+    "txHash": "0x...",
+    "snowtraceUrl": "https://testnet.snowtrace.io/tx/0x...",
+    "reputationChange": "+10 (100 -> 110)"
+  }
+}

@@ -1,0 +1,38 @@
+{
+  "mode": "audit",
+  "title": "Audit Custom Contract - Invariant Verification & Auto-Remediation",
+  "budgetAvax": "0.6",
+  "target": {
+    "presetId": "custom",
+    "contractName": "CustomTarget",
+    "source": "// Paste your Solidity contract here\n// It must implement IAuditTarget interface:\n// interface IAuditTarget {\n//     function pause() external;\n//     function paused() external view returns (bool);\n// }\n\n// Example vulnerable contract:\n// contract CustomTarget is IAuditTarget {\n//     address public owner;\n//     uint256 public value;\n//     bool public paused;\n// \n//     error NotOwner();\n//     error Paused();\n// \n//     constructor() {\n//         owner = msg.sender;\n//     }\n// \n//     function setValue(uint256 v) external { // BUG: missing owner check\n//         value = v;\n//     }\n// \n//     function pause() external {\n//         if (msg.sender != owner) revert NotOwner();\n//         paused = true;\n//     }\n// }",
+    "invariant": "Define your invariant here, e.g., 'Only owner can call setValue'. The auditor agent will write a Foundry test to verify this invariant.",
+    "knownIssue": "Describe the suspected vulnerability or leave blank for the auditor to discover."
+  },
+  "tasks": [
+    {
+      "title": "Analyze contract and write Foundry invariant test",
+      "kind": "audit",
+      "maxBudgetAvax": "0.2",
+      "maxRetries": 2,
+      "spec": "Analyze the provided contract source, identify the invariant to test, and write a Foundry invariant test that fails if the invariant is violated. The test must run against the unmodified contract.",
+      "verifier": "0x375D6b9161C1Cd82129d2AE989a162E4B7084809"
+    },
+    {
+      "title": "Propose minimal patch to fix the vulnerability",
+      "kind": "remediation",
+      "maxBudgetAvax": "0.25",
+      "maxRetries": 2,
+      "spec": "Produce a minimal patched version of the contract that fixes the identified vulnerability while preserving all intended functionality. The patch must pass the same invariant test.",
+      "verifier": "0x375D6b9161C1Cd82129d2AE989a162E4B7084809"
+    },
+    {
+      "title": "Re-verify patched contract with invariant test + functional tests",
+      "kind": "verification",
+      "maxBudgetAvax": "0.1",
+      "maxRetries": 1,
+      "spec": "Run the identical invariant test against the patched contract. Also run functional tests to ensure normal behavior is preserved. All tests must pass.",
+      "verifier": "0x375D6b9161C1Cd82129d2AE989a162E4B7084809"
+    }
+  ]
+}

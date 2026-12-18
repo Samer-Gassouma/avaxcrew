@@ -1,0 +1,58 @@
+{
+  "targets": [
+    {
+      "presetId": "access-control-vault",
+      "name": "AccessControlVault",
+      "description": "Demo vault with owner-managed treasury. Missing access control on setTreasury and sweep.",
+      "category": "access-control",
+      "difficulty": "easy",
+      "invariant": "Only the owner can change the treasury or sweep funds."
+    },
+    {
+      "presetId": "accounting-pool",
+      "name": "AccountingPool",
+      "description": "Pooled deposit contract with 25% withdrawal bonus. Bonus not debited from user balance.",
+      "category": "accounting",
+      "difficulty": "medium",
+      "invariant": "Pool remains solvent (totalAccounted <= balance) and no user withdraws more than deposited + fair bonus share."
+    }
+  ],
+  "missions": [
+    {
+      "presetId": "mode-a-audit-access-control-vault",
+      "name": "Audit AccessControlVault",
+      "mode": "audit",
+      "description": "Invariant verification & auto-remediation for AccessControlVault. 3 tasks: audit, remediation, re-verification.",
+      "estimatedBudgetAvax": "0.5",
+      "estimatedDurationMinutes": 3,
+      "tasks": 3
+    },
+    {
+      "presetId": "mode-a-audit-accounting-pool",
+      "name": "Audit AccountingPool",
+      "mode": "audit",
+      "description": "Invariant verification & auto-remediation for AccountingPool. 3 tasks: audit, remediation, re-verification.",
+      "estimatedBudgetAvax": "0.5",
+      "estimatedDurationMinutes": 3,
+      "tasks": 3
+    },
+    {
+      "presetId": "mode-a-audit-custom",
+      "name": "Audit Custom Contract",
+      "mode": "audit",
+      "description": "Paste any Solidity contract implementing IAuditTarget. The auditor discovers vulnerabilities and writes invariant tests.",
+      "estimatedBudgetAvax": "0.6",
+      "estimatedDurationMinutes": 5,
+      "tasks": 3
+    },
+    {
+      "presetId": "mode-b-mission-landing-page",
+      "name": "Build AI Startup Landing Page",
+      "mode": "mission",
+      "description": "General autonomous mission: research 3 competitors, build landing page, verify it works. 3 tasks: research, build, verify.",
+      "estimatedBudgetAvax": "0.4",
+      "estimatedDurationMinutes": 4,
+      "tasks": 3
+    }
+  ]
+}

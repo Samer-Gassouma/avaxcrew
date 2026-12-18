@@ -1,0 +1,35 @@
+{
+  "mode": "mission",
+  "title": "Build AI Startup Landing Page - Research, Build, Verify",
+  "budgetAvax": "0.4",
+  "target": {
+    "prompt": "Research three competitors for an AI startup landing page, build the page, verify it works.",
+    "deliverable": "A complete, responsive landing page (HTML/CSS/JS) with hero, features, pricing, testimonials, and footer sections. Must pass automated verification (HTML validation, accessibility check, responsive design check)."
+  },
+  "tasks": [
+    {
+      "title": "Research three AI startup competitors",
+      "kind": "research",
+      "maxBudgetAvax": "0.1",
+      "maxRetries": 1,
+      "spec": "Research and analyze three AI startup landing pages (e.g., Anthropic, OpenAI, Cohere, or similar). Produce a structured report with: competitor name, URL, hero messaging, key features highlighted, pricing strategy, design patterns, CTA strategies, and differentiation opportunities. Output as Markdown.",
+      "verifier": "0x375D6b9161C1Cd82129d2AE989a162E4B7084809"
+    },
+    {
+      "title": "Build the landing page",
+      "kind": "development",
+      "maxBudgetAvax": "0.2",
+      "maxRetries": 2,
+      "spec": "Create a single-file responsive landing page (index.html) with: semantic HTML5, modern CSS (Flexbox/Grid, CSS variables, mobile-first), vanilla JS for interactions (smooth scroll, mobile nav toggle, FAQ accordion). Sections: Hero (headline, subhead, dual CTA, trust indicators), Features (3-4 cards with icons), Social Proof (testimonial carousel), Pricing (3 tiers), Footer (links, social, copyright). Must be accessible (WCAG AA), SEO-ready (meta tags, JSON-LD), and under 50KB gzipped.",
+      "verifier": "0x375D6b9161C1Cd82129d2AE989a162E4B7084809"
+    },
+    {
+      "title": "Verify the landing page works",
+      "kind": "verification",
+      "maxBudgetAvax": "0.1",
+      "maxRetries": 1,
+      "spec": "Run automated verification: (1) HTML validation (nu-html-checker), (2) Accessibility audit (axe-core), (3) Responsive check (viewport 375px, 768px, 1440px), (4) Performance budget (LCP < 2.5s simulated), (5) SEO basics (meta tags, heading hierarchy, JSON-LD). All checks must pass. Report results as structured JSON.",
+      "verifier": "0x375D6b9161C1Cd82129d2AE989a162E4B7084809"
+    }
+  ]
+}

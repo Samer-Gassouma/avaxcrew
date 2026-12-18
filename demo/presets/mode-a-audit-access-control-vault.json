@@ -1,0 +1,38 @@
+{
+  "mode": "audit",
+  "title": "Audit AccessControlVault - Invariant Verification & Auto-Remediation",
+  "budgetAvax": "0.5",
+  "target": {
+    "presetId": "access-control-vault",
+    "contractName": "AccessControlVault",
+    "source": "// SPDX-License-Identifier: MIT\npragma solidity ^0.8.24;\n\ninterface IAuditTarget {\n    function pause() external;\n    function paused() external view returns (bool);\n}\n\n/// @title AccessControlVault\n/// @notice Demo vault with an owner-managed treasury.\n/// Invariant under test: only the owner may change the treasury or sweep funds.\n/// Known issue: setTreasury and sweep have no caller check (missing access control).\ncontract AccessControlVault is IAuditTarget {\n    address public owner;\n    address public treasury;\n    bool public paused;\n\n    error NotOwner();\n    error Paused();\n    error TransferFailed();\n\n    constructor() {\n        owner = msg.sender;\n        treasury = msg.sender;\n    }\n\n    function deposit() external payable {\n        if (paused) revert Paused();\n    }\n\n    // BUG: missing owner check.\n    function setTreasury(address newTreasury) external {\n        treasury = newTreasury;\n    }\n\n    // BUG: missing owner check; sends the full balance to the treasury.\n    function sweep() external {\n        if (paused) revert Paused();\n        (bool ok,) = payable(treasury).call{value: address(this).balance}(\"\");\n        if (!ok) revert TransferFailed();\n    }\n\n    function pause() external {\n        if (msg.sender != owner) revert NotOwner();\n        paused = true;\n    }\n\n    function totalBalance() external view returns (uint256) {\n        return address(this).balance;\n    }\n}\n",
+    "invariant": "Only the owner can call setTreasury() or sweep(). Any non-owner call must revert.",
+    "knownIssue": "Missing access control on setTreasury and sweep functions - any address can change the treasury or drain funds."
+  },
+  "tasks": [
+    {
+      "title": "Write Foundry invariant test for AccessControlVault",
+      "kind": "audit",
+      "maxBudgetAvax": "0.15",
+      "maxRetries": 2,
+      "spec": "Create a Foundry invariant test that verifies: (1) only owner can call setTreasury, (2) only owner can call sweep. The test must fail on the buggy contract, proving the vulnerability on the EVM.",
+      "verifier": "0x375D6b9161C1Cd82129d2AE989a162E4B7084809"
+    },
+    {
+      "title": "Propose minimal patch to fix access control",
+      "kind": "remediation",
+      "maxBudgetAvax": "0.2",
+      "maxRetries": 2,
+      "spec": "Produce a minimal patched version of AccessControlVault that adds owner-only checks to setTreasury and sweep. The patch must pass the same invariant test and not break existing functionality (deposit, pause, totalBalance).",
+      "verifier": "0x375D6b9161C1Cd82129d2AE989a162E4B7084809"
+    },
+    {
+      "title": "Re-verify patched contract with invariant test + functional tests",
+      "kind": "verification",
+      "maxBudgetAvax": "0.1",
+      "maxRetries": 1,
+      "spec": "Run the identical invariant test against the patched contract. Also run functional tests: deposit works, pause works (owner only), totalBalance returns correct value. All tests must pass.",
+      "verifier": "0x375D6b9161C1Cd82129d2AE989a162E4B7084809"
+    }
+  ]
+}
