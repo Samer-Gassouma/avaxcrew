@@ -42,8 +42,7 @@
 //! k256 = { version = "0.13", features = ["ecdsa"] }
 //! ```
 
-#[path = "verifier.rs"]
-pub mod verifier;
+pub use crate::verifier;
 
 use k256::ecdsa::SigningKey;
 use serde::{Deserialize, Serialize};
@@ -2334,6 +2333,14 @@ and open participation. Recommended landing-page angle: provable autonomy
 with automatic settlement.
 "#;
 
+fn custom_target<'a>(target: &'a str, user: &'a str) -> (&'a str, &'a str) {
+    let source = user.split_once("```solidity\n")
+        .and_then(|(_, body)| body.split_once("\n```"))
+        .map(|(source, _)| source)
+        .unwrap_or_default();
+    (target.strip_prefix("custom:").unwrap_or(target), source)
+}
+
 /// Select the deterministic JSON bank entry for the given agent marker.
 fn deterministic_bank(agent: &str, kind: &str, target: &str, user: &str) -> String {
     match (agent, kind) {
@@ -2377,15 +2384,17 @@ fn deterministic_bank(agent: &str, kind: &str, target: &str, user: &str) -> Stri
                 })
                 .to_string()
             } else {
-                serde_json::json!({
-                    "title": "Generic invariant smoke test",
-                    "severity": "medium",
-                    "description": "A generic battery checking that core state transitions do not revert and balances stay consistent.",
-                    "invariant": "Core state transitions are consistent",
-                    "testSource": format!("// SPDX-License-Identifier: MIT\npragma solidity ^0.8.24;\n// Generic smoke test for {target}.\ncontract InvariantTest {{\n    function test_invariant_genericSmoke() public pure {{\n        assert(1 == 1);\n    }}\n}}\n"),
-                    "functionalTest": null
-                })
-                .to_string()
+                let (name, source) = custom_target(target, user);
+                let report = crate::agents::deterministic_audit(name, source);
+                let mut output = report.findings.first().map(|f| serde_json::json!(f))
+                    .unwrap_or_else(|| serde_json::json!({
+                        "title": "Custom contract review",
+                        "severity": "info",
+                        "description": report.summary,
+                        "invariant": "No specific violation identified"
+                    }));
+                output["testSource"] = serde_json::json!(report.invariant_test);
+                output.to_string()
             }
         }
         ("patcher", "remediate") => {
@@ -2402,9 +2411,12 @@ fn deterministic_bank(agent: &str, kind: &str, target: &str, user: &str) -> Stri
                 })
                 .to_string()
             } else {
+                let (name, source) = custom_target(target, user);
+                let report = crate::agents::deterministic_audit(name, source);
+                let patch = crate::agents::deterministic_patch(name, source, &report.findings);
                 serde_json::json!({
                     "diff": "",
-                    "patchedSource": ""
+                    "patchedSource": patch
                 })
                 .to_string()
             }
@@ -3273,6 +3285,10 @@ impl Orchestrator {
     /// keys are configured, otherwise the deterministic simulated chain.
     pub fn from_env(sink: Arc<dyn EventSink>) -> Self {
         let cfg = MercuryConfig::from_env();
+        Self::configured(cfg, sink)
+    }
+
+    pub(crate) fn configured(cfg: MercuryConfig, sink: Arc<dyn EventSink>) -> Self {
         let llm = Self::build_llm(&cfg);
         let chain = Self::build_chain(&cfg);
         Self::with_parts(cfg, chain, llm, sink, sys_clock)
@@ -3433,6 +3449,35 @@ AGENT: {agent_tag}\nKIND: {}\nTARGET: {target}",
     /// Run one full mission lifecycle. Emits typed events for streaming and
     /// returns the completed mission record.
     pub async fn run(&self, req: CreateMissionRequest) -> Result<Mission, OrchestratorError> {
+        let mission_id = format!(
+            "m_{:02}",
+            self.mission_counter.fetch_add(1, Ordering::Relaxed) + 1
+        );
+        self.run_with_id(mission_id, req).await
+    }
+
+    pub(crate) async fn run_with_id(
+        &self,
+        mission_id: String,
+        req: CreateMissionRequest,
+    ) -> Result<Mission, OrchestratorError> {
+        let result = self.execute_mission(mission_id.clone(), req).await;
+        if let Err(error) = &result {
+            self.emit(self.event(
+                &mission_id,
+                MercuryEventType::MissionError,
+                "system",
+                error.to_string(),
+            ));
+        }
+        result
+    }
+
+    async fn execute_mission(
+        &self,
+        mission_id: String,
+        req: CreateMissionRequest,
+    ) -> Result<Mission, OrchestratorError> {
         let budget_wei = avax_to_wei(&req.budget_avax)?;
         if budget_wei == 0 {
             return Err(OrchestratorError::InvalidRequest(
@@ -3451,10 +3496,6 @@ AGENT: {agent_tag}\nKIND: {}\nTARGET: {target}",
             .unwrap_or(self.cfg.default_max_retries)
             .max(1);
         let deadline_minutes = req.deadline_minutes.unwrap_or(self.cfg.deadline_minutes);
-        let mission_id = format!(
-            "m_{:02}",
-            self.mission_counter.fetch_add(1, Ordering::Relaxed) + 1
-        );
         let title = req.title.clone().unwrap_or_else(|| match req.mode {
             MissionMode::Audit => {
                 "Smart-Contract Invariant Verification & Auto-Remediation".to_string()

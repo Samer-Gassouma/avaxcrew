@@ -1,11 +1,10 @@
 use crate::{
-    events::EventBus,
+    agents::BuyerAgent,
+    orchestrator as engine,
     relayer::Relayer,
-    store::{Store, plan_tasks},
-    types::*,
-    util::*,
+    types::{ApiErrorBody, CreateMissionRequest, WalletRole},
+    util::snowtrace_address_url,
 };
-use alloy::primitives::U256;
 use axum::{
     Json, Router,
     extract::{Path, State, WebSocketUpgrade, ws::Message},
@@ -14,328 +13,196 @@ use axum::{
     routing::get,
 };
 use serde_json::{Value, json};
-use std::{sync::Arc, time::Duration};
+use std::{
+    collections::BTreeMap,
+    sync::{Arc, Mutex},
+};
+use tokio::sync::broadcast;
 use tower_http::cors::CorsLayer;
 
 use crate::config::{Config, FUJI_CHAIN_ID};
-use alloy::{
-    primitives::Address,
-    providers::{Provider, ProviderBuilder},
-    rpc::types::TransactionRequest,
-    signers::local::PrivateKeySigner,
-};
-
 fn live(c: &Config) -> bool {
     !c.force_simulated && std::env::var("MERCURY_LIVE_PAYMENTS").as_deref() == Ok("1")
 }
 
-async fn transfer(c: &Config, to: Address, amount: &str) -> Option<(String, Option<u64>)> {
-    let signer = c
-        .buyer_private_key
-        .as_ref()?
-        .parse::<PrivateKeySigner>()
-        .ok()?;
-    if signer.address() != c.buyer_address || c.chain_id != FUJI_CHAIN_ID || to == Address::ZERO {
-        return None;
-    }
-    let provider = ProviderBuilder::new()
-        .wallet(signer)
-        .connect_http(c.fuji_rpc_url.parse().ok()?);
-    if provider.get_chain_id().await.ok()? != FUJI_CHAIN_ID {
-        return None;
-    }
-    let mut tx = TransactionRequest::default()
-        .to(to)
-        .value(parse_avax(amount).ok()?);
-    tx.chain_id = Some(FUJI_CHAIN_ID);
-    let receipt = provider
-        .send_transaction(tx)
-        .await
-        .ok()?
-        .get_receipt()
-        .await
-        .ok()?;
-    receipt
-        .status()
-        .then(|| (receipt.transaction_hash.to_string(), receipt.block_number))
+fn fuji_ready(c: &Config) -> bool {
+    c.chain_id == FUJI_CHAIN_ID
+        && c.registry_address.is_some_and(|a| !a.is_zero())
+        && c.escrow_address.is_some_and(|a| !a.is_zero())
+        && [
+            WalletRole::Buyer,
+            WalletRole::Verifier,
+            WalletRole::Researcher,
+            WalletRole::Developer,
+        ]
+        .into_iter()
+        .all(|role| {
+            c.role_private_key(role)
+                .and_then(|k| engine::Signer::from_private_key(k).ok())
+                .is_some_and(|s| {
+                    s.address
+                        .eq_ignore_ascii_case(&c.role_address(role).to_string())
+                })
+        })
 }
 
+struct Record {
+    pending: Option<engine::CreateMissionRequest>,
+    view: Value,
+    events: Vec<engine::MissionEvent>,
+}
+impl Record {
+    fn snapshot(&self) -> Value {
+        let mut v = self.view.clone();
+        v["events"] = json!(self.events);
+        v
+    }
+}
+struct Missions {
+    records: Mutex<BTreeMap<String, Record>>,
+    bus: broadcast::Sender<engine::MissionEvent>,
+}
+impl engine::EventSink for Missions {
+    fn emit(&self, e: engine::MissionEvent) {
+        if let Some(record) = self.records.lock().unwrap().get_mut(&e.mission_id) {
+            record.events.push(e.clone());
+        }
+        let _ = self.bus.send(e);
+    }
+}
 struct App {
-    payments: tokio::sync::Mutex<()>,
     relay: Relayer,
-    store: Store,
-    bus: Arc<EventBus>,
+    missions: Arc<Missions>,
+    engine: engine::Orchestrator,
+    execution: tokio::sync::Mutex<()>,
 }
 type Shared = Arc<App>;
 impl App {
     fn new(relay: Relayer) -> Shared {
-        let bus = Arc::new(EventBus::default());
+        let missions = Arc::new(Missions {
+            records: Default::default(),
+            bus: broadcast::channel(4096).0,
+        });
+        let c = &relay.0;
+        let mut cfg = engine::MercuryConfig::from_env();
+        cfg.simulate_only = !live(c) || !fuji_ready(c);
+        cfg.rpc_url = c.fuji_rpc_url.clone();
+        cfg.chain_id = c.chain_id;
+        cfg.registry_address = c
+            .registry_address
+            .map(|v| v.to_string())
+            .unwrap_or_default();
+        cfg.escrow_address = c.escrow_address.map(|v| v.to_string()).unwrap_or_default();
+        cfg.buyer_address = c.buyer_address.to_string();
+        cfg.verifier_address = c.verifier_address.to_string();
+        cfg.buyer_key = c.buyer_private_key.clone();
+        cfg.verifier_key = c.verifier_private_key.clone();
+        cfg.researcher_key = c.researcher_private_key.clone();
+        cfg.developer_key = c.developer_private_key.clone();
+        cfg.llm_provider = c.llm_provider.clone();
+        cfg.openai_key = c.openai_api_key.clone();
+        cfg.deepseek_key = c.deepseek_api_key.clone();
+        cfg.openai_model = c.openai_model.clone();
+        cfg.deepseek_model = c.deepseek_model.clone();
+        cfg.deadline_minutes = c.mission_deadline_minutes;
+        let engine = engine::Orchestrator::configured(cfg, missions.clone());
         Arc::new(Self {
-            payments: Default::default(),
             relay,
-            store: Store::new(bus.clone()),
-            bus,
+            missions,
+            engine,
+            execution: Default::default(),
         })
     }
-    fn create(&self, r: CreateMissionRequest) -> Result<String, String> {
-        let budget = parse_avax(&r.budget_avax)?;
-        let plan = plan_tasks(r.mode);
-        let count = U256::from(plan.len());
-        if r.prompt.trim().is_empty() || budget < count {
-            return Err("Provide a prompt and at least one wei per task".into());
+    fn create(&self, mut r: CreateMissionRequest) -> Result<String, String> {
+        if matches!(r.mode, crate::types::MissionMode::Audit)
+            && r.source.is_none()
+            && r.target_id.is_none()
+        {
+            r.target_id = Some("access-control-vault".into());
         }
-        let id = self.store.next_mission_id();
-        let tasks = plan
-            .into_iter()
-            .enumerate()
-            .map(|(i, (kind, title))| {
-                let price = budget / count + if i == 0 { budget % count } else { U256::ZERO };
-                TaskInfo {
-                    task_id: i as u64 + 1,
-                    mission_id: id[2..].parse().unwrap(),
-                    title,
-                    kind,
-                    status: TaskStatus::Open,
-                    verifier: self.relay.0.verifier_address.to_string(),
-                    specialist: None,
-                    price_avax: None,
-                    max_budget_avax: format_avax(price),
-                    max_retries: r.max_retries.unwrap_or(0),
-                    retry_count: 0,
-                    proposals: vec![],
-                    deliverables: vec![],
-                    verifications: vec![],
-                }
-            })
-            .collect();
-        self.store.insert(Mission {
-            id: id.clone(),
-            mode: r.mode,
-            title: r
-                .title
-                .unwrap_or_else(|| r.prompt.chars().take(80).collect()),
-            prompt: r.prompt,
-            budget_avax: format_avax(budget),
-            target_id: r.target_id,
-            phase: MissionPhase::Created,
-            tasks,
-            events: vec![],
-            ledger: vec![],
-            findings: vec![],
-            result: None,
-            error: None,
-            onchain_mission_id: None,
-            created_at: now_iso(),
-            updated_at: now_iso(),
-        });
+        let budget = engine::avax_to_wei(&r.budget_avax).map_err(|e| e.to_string())?;
+        if r.prompt.trim().is_empty()
+            || budget < 4
+            || budget > u128::MAX / 10000
+            || r.deadline_minutes.unwrap_or_default() > u64::MAX / 120
+        {
+            return Err("Invalid prompt, deadline or budget".into());
+        }
+        let plan = BuyerAgent::offline().decompose_mission(&r)?;
+        let req: engine::CreateMissionRequest =
+            serde_json::from_value(json!(r)).map_err(|e| e.to_string())?;
+        let mut records = self.missions.records.lock().unwrap();
+        let id = format!("m_{:02}", records.len() + 1);
+        let view = json!({"id":id,"mode":r.mode,"title":plan.title,"prompt":r.prompt,"budgetAvax":r.budget_avax,"targetId":r.target_id,"phase":"created","status":"created","tasks":[],"ledger":[],"deliverables":[]});
+        records.insert(
+            id.clone(),
+            Record {
+                pending: Some(req),
+                view,
+                events: vec![],
+            },
+        );
         Ok(id)
     }
-    async fn execute(&self, id: &str) -> Mission {
-        let s = &self.store;
-        let c = &self.relay.0;
-        let m = s.get(id).unwrap();
-        let emit = |name: &str, actor: &str, msg: &str, data: Value, task| {
-            s.emit(id, name, actor, msg.into(), data, task, None, None)
-        };
-        emit(
-            "mission.created",
-            "buyer",
-            &m.title,
-            json!({"mode":m.mode,"title":m.title,"budgetAvax":m.budget_avax}),
-            None,
-        );
-        s.set_phase(id, MissionPhase::Planning);
-        emit(
-            "mission.planned",
-            "buyer",
-            "Task budgets allocated",
-            json!({"tasks":m.tasks}),
-            None,
-        );
-        for t in m.tasks {
-            let n = t.task_id;
-            let role = t.kind.specialist_role();
-            let agent = c.role_address(role);
-            let price = t.max_budget_avax;
-            s.set_phase(id, MissionPhase::Bidding);
-            s.update_task(id, n, |x| {
-                x.specialist = Some(agent.to_string());
-                x.price_avax = Some(price.clone());
-                x.status = TaskStatus::Assigned
-            });
-            emit(
-                "proposal.accepted",
-                "buyer",
-                &t.title,
-                json!({"specialist":agent,"priceAvax":price}),
-                Some(n),
-            );
-            tokio::time::sleep(Duration::from_millis(c.bid_delay_ms)).await;
-            s.set_phase(id, MissionPhase::Executing);
-            emit(
-                "task.started",
-                &role.to_string(),
-                &t.title,
-                json!({"attempt":1}),
-                Some(n),
-            );
-            let content = format!(
-                "Simulation — {}\nScope: {}\n{}",
-                t.title,
-                m.prompt,
-                match t.kind {
-                    TaskKind::Audit =>
-                        "Review privileged calls and check balances before external transfers.",
-                    TaskKind::Remediate =>
-                        "Guard privileged calls and update balances before transfers.",
-                    TaskKind::Research => "Identify inputs, expected outputs and failure cases.",
-                    TaskKind::Develop =>
-                        "Validate inputs, process the request and return structured output.",
-                    TaskKind::Verify => "Compare expected outputs and exercise invalid inputs.",
-                }
-            );
-            let d = Deliverable {
-                task_id: n,
-                title: t.title,
-                kind: "report".into(),
-                language: None,
-                deliverable_hash: keccak_hex(&content),
-                evidence_hash: keccak_hex(&m.prompt),
-                content,
-                attempt: 1,
-            };
-            s.update_task(id, n, |x| {
-                x.status = TaskStatus::Submitted;
-                x.deliverables.push(d.clone())
-            });
-            emit(
-                "deliverable.submitted",
-                &role.to_string(),
-                "Report stored",
-                json!(d),
-                Some(n),
-            );
-            s.set_phase(id, MissionPhase::Verifying);
-            let stored = s.get(id).unwrap();
-            let report = &stored.tasks[n as usize - 1].deliverables[0];
-            let passed = keccak_hex(&report.content) == d.deliverable_hash;
-            emit(
-                "verification.completed",
-                "verifier",
-                "Report integrity checked",
-                json!({"passed":passed,"taskId":n}),
-                Some(n),
-            );
-            if !passed {
-                let failed = s
-                    .update(id, |x| {
-                        x.phase = MissionPhase::Error;
-                        x.error = Some("Hash mismatch".into())
-                    })
-                    .unwrap();
-                emit(
-                    "mission.error",
-                    "verifier",
-                    "Hash mismatch",
-                    json!({"error":failed.error}),
-                    Some(n),
-                );
-                return failed;
-            }
-            s.set_phase(id, MissionPhase::Settling);
-            let simulated = !live(c);
-            let (hash, block) = if simulated {
-                (
-                    simulated_tx_hash(n, &format!("{id}:{}", m.created_at)),
-                    None,
-                )
-            } else {
-                let _lock = self.payments.lock().await;
-                let Ok(Some(payment)) =
-                    tokio::time::timeout(Duration::from_secs(90), transfer(c, agent, &price)).await
-                else {
-                    let msg = "Fuji transfer unconfirmed. Check buyer history before retrying.";
-                    let failed = s
-                        .update(id, |x| {
-                            x.phase = MissionPhase::Error;
-                            x.error = Some(msg.into())
-                        })
-                        .unwrap();
-                    emit("mission.error", "buyer", msg, json!({"error":msg}), Some(n));
-                    return failed;
-                };
-                payment
-            };
-            s.update_task(id, n, |x| x.status = TaskStatus::Completed);
-            s.emit_onchain(
-                id,
-                "task.settled",
-                "verifier",
-                if simulated {
-                    "Simulated Fuji payment"
-                } else {
-                    "Confirmed Fuji transfer"
-                }
-                .into(),
-                json!({"paidAvax":price,"specialist":agent,"passed":true,"simulated":simulated}),
-                Some(n),
-                &hash,
-                block,
-                c.buyer_address,
-                Some(agent),
-                &price,
-            );
+    fn claim(&self, id: &str) -> Option<Option<engine::CreateMissionRequest>> {
+        let mut records = self.missions.records.lock().unwrap();
+        let record = records.get_mut(id)?;
+        let req = record.pending.take();
+        if req.is_some() {
+            record.view["status"] = json!("running");
+            record.view["phase"] = json!("planning");
         }
-        let result = MissionResult {
-            summary: format!(
-                "Completed {} simulated tasks for {}",
-                s.get(id).unwrap().tasks.len(),
-                m.title
-            ),
-            spent_avax: m.budget_avax,
-            refunded_avax: "0".into(),
-        };
-        let done = s
-            .update(id, |x| {
-                x.result = Some(result.clone());
-                x.phase = MissionPhase::Completed
-            })
-            .unwrap();
-        emit(
-            "mission.completed",
-            "buyer",
-            &result.summary,
-            json!(result),
-            None,
-        );
-        done
+        Some(req)
     }
-}
-fn view(m: Mission) -> Value {
-    let mut v = json!(m);
-    v["status"] = if matches!(m.phase, MissionPhase::Completed) {
-        json!("settled")
-    } else {
-        json!(m.phase)
-    };
-    v["simulated"] = json!(m.ledger.iter().all(|e| e.block_number.is_none()));
-    v["deliverables"] = json!(
-        m.tasks
-            .iter()
-            .flat_map(|t| &t.deliverables)
-            .collect::<Vec<_>>()
-    );
-    v
+    async fn execute(&self, id: &str, req: engine::CreateMissionRequest) -> Value {
+        // Serialize submissions from shared signing accounts and isolate verification workspaces.
+        let _guard = self.execution.lock().await;
+        let result = self.engine.run_with_id(id.to_owned(), req).await;
+        let mut records = self.missions.records.lock().unwrap();
+        let record = records.get_mut(id).unwrap();
+        match result {
+            Ok(m) => {
+                let mut v = json!(m);
+                v["status"] = if m
+                    .tasks
+                    .iter()
+                    .all(|t| t.status == engine::TaskStatus::Completed)
+                    && matches!(
+                        m.phase,
+                        engine::MissionPhase::Completed | engine::MissionPhase::Refunded
+                    ) {
+                    json!("settled")
+                } else {
+                    json!(m.phase)
+                };
+                v["simulated"] = json!(m.ledger.iter().all(|e| e.block_number.is_none()));
+                v["deliverables"] = json!(
+                    m.tasks
+                        .iter()
+                        .flat_map(|t| &t.deliverables)
+                        .collect::<Vec<_>>()
+                );
+                record.view = v;
+            }
+            Err(e) => {
+                record.view["status"] = json!("error");
+                record.view["phase"] = json!("error");
+                record.view["error"] = json!(e.to_string());
+            }
+        }
+        record.snapshot()
+    }
 }
 pub async fn run(relay: Relayer, r: CreateMissionRequest) -> Result<Value, String> {
     let app = App::new(relay);
     let id = app.create(r)?;
-    Ok(view(app.execute(&id).await))
+    let req = app.claim(&id).unwrap().unwrap();
+    Ok(app.execute(&id, req).await)
 }
 pub async fn status(r: &Relayer) -> Value {
     let block = r.block_number().await;
     let c = &r.0;
-    json!({"ok":block.is_some(),"network":"Fuji","chainId":c.chain_id,"blockNumber":block,"registryAddress":c.registry_address,"escrowAddress":c.escrow_address,"buyerAddress":c.buyer_address,"forceSimulated":c.force_simulated,"engineMode":if live(c){"live"}else{"simulated"},"port":c.port})
+    json!({"ok":block.is_some(),"network":"Fuji","chainId":c.chain_id,"blockNumber":block,"registryAddress":c.registry_address,"escrowAddress":c.escrow_address,"buyerAddress":c.buyer_address,"forceSimulated":c.force_simulated,"engineMode":if live(c) && fuji_ready(c){"live"}else{"simulated"},"port":c.port})
 }
 async fn health(State(a): State<Shared>) -> Json<Value> {
     Json(
@@ -347,21 +214,8 @@ async fn create(
     headers: axum::http::HeaderMap,
     Json(mut body): Json<Value>,
 ) -> Result<(StatusCode, Json<Value>), (StatusCode, Json<ApiErrorBody>)> {
-    if live(&a.relay.0) {
-        let token = std::env::var("MERCURY_PAYMENT_TOKEN").unwrap_or_default();
-        if token.is_empty()
-            || headers.get("authorization").and_then(|v| v.to_str().ok())
-                != Some(format!("Bearer {token}").as_str())
-        {
-            return Err((
-                StatusCode::UNAUTHORIZED,
-                Json(ApiErrorBody::new(
-                    "unauthorized",
-                    "Payment authorization required",
-                )),
-            ));
-        }
-    }
+    authorize(&a, &headers)?;
+    let deferred = body.get("autoRun") == Some(&Value::Bool(false));
     if let Some(obj) = body.as_object_mut() {
         if !obj.contains_key("budgetAvax") {
             if let Some(b) = obj.remove("budget") {
@@ -382,13 +236,55 @@ async fn create(
             )
         })?;
     let response = json!({"missionId":id,"wsUrl":"/ws"});
-    tokio::spawn(async move {
-        a.execute(&id).await;
-    });
+    if !deferred {
+        return start(a, id);
+    }
     Ok((StatusCode::ACCEPTED, Json(response)))
 }
+type ApiError = (StatusCode, Json<ApiErrorBody>);
+fn authorize(a: &App, headers: &axum::http::HeaderMap) -> Result<(), ApiError> {
+    if live(&a.relay.0) {
+        let token = std::env::var("MERCURY_PAYMENT_TOKEN").unwrap_or_default();
+        if token.is_empty()
+            || headers.get("authorization").and_then(|v| v.to_str().ok())
+                != Some(format!("Bearer {token}").as_str())
+        {
+            return Err((
+                StatusCode::UNAUTHORIZED,
+                Json(ApiErrorBody::new(
+                    "unauthorized",
+                    "Payment authorization required",
+                )),
+            ));
+        }
+    }
+    Ok(())
+}
+async fn run_id(
+    State(a): State<Shared>,
+    Path(id): Path<String>,
+    headers: axum::http::HeaderMap,
+) -> Result<(StatusCode, Json<Value>), ApiError> {
+    authorize(&a, &headers)?;
+    start(a, id)
+}
+fn start(a: Shared, id: String) -> Result<(StatusCode, Json<Value>), ApiError> {
+    let response = json!({"missionId":id,"wsUrl":"/ws"});
+    if let Some(req) = a.claim(&id).ok_or_else(unknown)? {
+        tokio::spawn(async move {
+            a.execute(&id, req).await;
+        });
+    }
+    Ok((StatusCode::ACCEPTED, Json(response)))
+}
+fn unknown() -> ApiError {
+    (
+        StatusCode::NOT_FOUND,
+        Json(ApiErrorBody::new("not_found", "Unknown mission")),
+    )
+}
 async fn ws(State(a): State<Shared>, upgrade: WebSocketUpgrade) -> impl IntoResponse {
-    let mut rx = a.bus.subscribe();
+    let mut rx = a.missions.bus.subscribe();
     upgrade.on_upgrade(move |mut socket| async move {
         loop {
             tokio::select! {
@@ -416,26 +312,36 @@ json!({"address":address,"name":role.to_string(),"role":role,"active":true,"repu
     Json(json!({"agents":agents}))
 }
 async fn missions(State(a): State<Shared>) -> Json<Value> {
-    let items = a.store.list().into_iter().map(view).collect::<Vec<_>>();
+    let items = a
+        .missions
+        .records
+        .lock()
+        .unwrap()
+        .values()
+        .map(Record::snapshot)
+        .collect::<Vec<_>>();
     Json(json!({"missions":items}))
 }
 async fn detail(
     State(a): State<Shared>,
     Path(id): Path<String>,
 ) -> Result<Json<Value>, (StatusCode, Json<ApiErrorBody>)> {
-    a.store.get(&id).map(|m| Json(view(m))).ok_or((
-        StatusCode::NOT_FOUND,
-        Json(ApiErrorBody::new("not_found", "Unknown mission")),
-    ))
+    a.missions
+        .records
+        .lock()
+        .unwrap()
+        .get(&id)
+        .map(|r| Json(r.snapshot()))
+        .ok_or_else(unknown)
 }
 async fn ledger(State(a): State<Shared>) -> Json<Value> {
     let mut ledger = vec![];
-    for m in a.store.list() {
-        for entry in m.ledger {
-            let mut v = json!(entry);
-            v["missionId"] = json!(m.id);
-            v["simulated"] = json!(entry.block_number.is_none());
-            ledger.push(v)
+    for (id, r) in a.missions.records.lock().unwrap().iter() {
+        for entry in r.view["ledger"].as_array().into_iter().flatten() {
+            let mut v = entry.clone();
+            v["missionId"] = json!(id);
+            v["simulated"] = json!(entry["blockNumber"].is_null());
+            ledger.push(v);
         }
     }
     Json(json!({"ledger":ledger}))
@@ -452,6 +358,7 @@ pub fn router(relayer: Relayer) -> Router {
         .route("/api/missions", get(missions).post(create))
         .route("/api/missions/{id}", get(detail))
         .route("/api/ledger", get(ledger))
+        .route("/api/missions/{id}/run", axum::routing::post(run_id))
         .route("/ws", get(ws))
         .layer(CorsLayer::permissive())
         .with_state(App::new(relayer))

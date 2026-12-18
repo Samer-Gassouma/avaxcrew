@@ -10,6 +10,7 @@ use tower::ServiceExt;
 fn app() -> Router {
     let mut config = Config::load();
     config.force_simulated = true;
+    config.llm_provider = "deterministic".into();
     config.bid_delay_ms = 2;
     api::router(Relayer(config))
 }
@@ -25,7 +26,7 @@ async fn call(app: &Router, path: &str, body: Option<Value>) -> Value {
     };
     let response = app.clone().oneshot(request.unwrap()).await.unwrap();
     assert_eq!(response.status(), status);
-    serde_json::from_slice(&to_bytes(response.into_body(), 100000).await.unwrap()).unwrap()
+    serde_json::from_slice(&to_bytes(response.into_body(), 2_000_000).await.unwrap()).unwrap()
 }
 #[tokio::test]
 async fn health() {
@@ -62,8 +63,65 @@ async fn settlement_and_ledger() {
     })
     .await
     .unwrap();
-    assert_eq!(mission["deliverables"].as_array().unwrap().len(), 3);
+    assert_eq!(mission["deliverables"].as_array().unwrap().len(), 2);
     let ledger = call(&app, "/api/ledger", None).await;
-    assert_eq!(ledger["ledger"].as_array().unwrap().len(), 3);
+    assert_eq!(
+        ledger["ledger"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|e| e["step"] == "task.settled")
+            .count(),
+        2
+    );
+    assert!(
+        mission["tasks"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|t| t["verifications"][0]["passed"] == true)
+    );
     assert_eq!(ledger["ledger"][0]["missionId"], id);
+}
+
+#[tokio::test]
+async fn deferred_audit_runs_once() {
+    let app = app();
+    let created = call(&app,"/api/missions",Some(json!({"mode":"audit","prompt":"Audit and repair","targetId":"access-control-vault","budget":"1","autoRun":false}))).await;
+    let id = created["missionId"].as_str().unwrap();
+    let path = format!("/api/missions/{id}");
+    assert_eq!(call(&app, &path, None).await["status"], "created");
+    for _ in 0..2 {
+        assert_eq!(
+            call(&app, &format!("{path}/run"), Some(json!({}))).await["missionId"],
+            id
+        );
+    }
+    let m = timeout(Duration::from_secs(90), async {
+        loop {
+            let m = call(&app, &path, None).await;
+            if m["status"] != "running" {
+                break m;
+            }
+            sleep(Duration::from_millis(50)).await;
+        }
+    })
+    .await
+    .unwrap();
+    assert_eq!(
+        m["events"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|e| e["type"] == "mission.completed")
+            .count(),
+        1
+    );
+    if mercury::verifier::forge_available() {
+        assert_eq!(m["status"], "settled");
+        assert_eq!(m["tasks"].as_array().unwrap().len(), 2);
+        for task in m["tasks"].as_array().unwrap() {
+            assert_eq!(task["verifications"][0]["passed"], true);
+        }
+    }
 }

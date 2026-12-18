@@ -286,7 +286,7 @@ pub struct Mission {
     pub updated_at: String,
 }
 
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CreateMissionRequest {
     pub mode: MissionMode,
