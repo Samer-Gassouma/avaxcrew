@@ -293,8 +293,8 @@ pub struct CreateMissionRequest {
     pub title: Option<String>,
     pub prompt: String,
     pub budget_avax: String,
-    /// audit mode: preset target id ("access-control-vault" | "accounting-pool")
-    /// or omit when source is given.
+    /// audit mode: preset target id ("access-control-vault" |
+    /// "accounting-pool" | "treasury-vault") or omit when source is given.
     pub target_id: Option<String>,
     /// audit mode: custom Solidity source.
     pub source: Option<String>,

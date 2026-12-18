@@ -158,6 +158,63 @@ contract AccountingPool is IAuditTarget {
 }
 "##;
 
+/// Buggy source for the third Mode A preset: the flagship TreasuryVault
+/// benchmark (mirrors contracts/test/TreasuryVault.buggy.sol).
+pub const TREASURY_VAULT_SOURCE: &str = r##"// SPDX-License-Identifier: MIT
+pragma solidity ^0.8.24;
+
+interface IAuditTarget {
+    function pause() external;
+    function paused() external view returns (bool);
+}
+
+/// @title TreasuryVault (Buggy)
+/// @notice Demo treasury vault. Anyone may deposit; only the owner may withdraw.
+/// Invariant under test: only the owner can move funds out of the vault.
+/// Known issue: withdraw() has no caller check (missing access control).
+contract TreasuryVault is IAuditTarget {
+    address public owner;
+    bool public paused;
+
+    error NotOwner();
+    error ZeroAddress();
+    error Paused();
+    error InsufficientFunds();
+    error TransferFailed();
+
+    constructor() {
+        owner = msg.sender;
+    }
+
+    function deposit() external payable {
+        if (paused) revert Paused();
+    }
+
+    // BUG: missing owner check - any caller can withdraw any amount to any address.
+    function withdraw(address to, uint256 amount) external {
+        if (paused) revert Paused();
+        if (amount > address(this).balance) revert InsufficientFunds();
+        (bool ok,) = payable(to).call{value: amount}("");
+        if (!ok) revert TransferFailed();
+    }
+
+    function pause() external {
+        if (msg.sender != owner) revert NotOwner();
+        paused = true;
+    }
+
+    function transferOwnership(address newOwner) external {
+        if (msg.sender != owner) revert NotOwner();
+        if (newOwner == address(0)) revert ZeroAddress();
+        owner = newOwner;
+    }
+
+    function totalBalance() external view returns (uint256) {
+        return address(this).balance;
+    }
+}
+"##;
+
 /// Deterministic budget splits, in basis points (sum = 10_000).
 /// Mode A: audit 55%, remediate 45%. Mode B: research 30%, develop 55%, verify 15%.
 const AUDIT_SPLIT_BPS: [u32; 2] = [5500, 4500];
@@ -628,7 +685,8 @@ pub enum ResearcherTask {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", tag = "kind", content = "data")]
 pub enum AuditTarget {
-    /// Benchmark preset: "access-control-vault" or "accounting-pool".
+    /// Benchmark preset: "access-control-vault", "accounting-pool" or
+    /// "treasury-vault".
     Preset { id: String },
     /// Pasted Solidity source.
     Source { contract_name: String, source: String },
@@ -1188,6 +1246,10 @@ fn resolve_target(target: &AuditTarget) -> Result<(String, String), String> {
                 "AccountingPool".to_string(),
                 DEMO_AUDIT_TARGETS_SOURCE.to_string(),
             )),
+            "treasury-vault" => Ok((
+                "TreasuryVault".to_string(),
+                TREASURY_VAULT_SOURCE.to_string(),
+            )),
             other => Err(format!("unknown audit preset: {other}")),
         },
         AuditTarget::Source {
@@ -1211,6 +1273,9 @@ pub fn deterministic_audit(contract_name: &str, source: &str) -> AuditReport {
     }
     if contract_name == "AccountingPool" && source.contains("contract AccountingPool") {
         return accounting_pool_audit();
+    }
+    if contract_name == "TreasuryVault" && source.contains("contract TreasuryVault") {
+        return treasury_vault_audit();
     }
     scanner_audit(contract_name, source)
 }
@@ -1261,6 +1326,32 @@ fn accounting_pool_audit() -> AuditReport {
         summary: "The pool pays a 25% withdrawal bonus without debiting it, so the recorded \
                   balances drift above the real balance. The invariant test proves the \
                   solvency break on the EVM.".to_string(),
+        findings,
+        invariant_test,
+    }
+}
+
+/// Known benchmark issue: withdraw has no owner check (flagship target #3).
+fn treasury_vault_audit() -> AuditReport {
+    let findings = vec![Finding {
+        id: "F-01".to_string(),
+        title: "Missing access control on withdraw".to_string(),
+        severity: Severity::Critical,
+        description: "`withdraw(to, amount)` has no caller check: any account can \
+                      withdraw any amount to any recipient and drain the full vault \
+                      balance. `pause()` and `transferOwnership()` perform the \
+                      `msg.sender != owner` check but the withdrawal entry point omits it."
+            .to_string(),
+        invariant: "Only the owner can move funds out of the vault".to_string(),
+        proven: false,
+        remediated: false,
+    }];
+    let invariant_test = treasury_vault_invariant_test("TreasuryVault");
+    AuditReport {
+        contract_name: "TreasuryVault".to_string(),
+        summary: "The vault lets any caller move funds out with withdraw(), so the \
+                  balance is unprotected. The invariant test proves the break by \
+                  simulating non-owner withdrawals on the EVM.".to_string(),
         findings,
         invariant_test,
     }
@@ -1413,6 +1504,61 @@ contract User {
 }
 "##;
 
+/// Foundry invariant test template for TreasuryVault. Placeholders:
+/// `__TARGET__` (contract name) and `__FILE__` (source file stem).
+const TREASURY_INVARIANT_TEST: &str = r##"// SPDX-License-Identifier: MIT
+pragma solidity ^0.8.24;
+
+import {Test} from "forge-std/Test.sol";
+import {__TARGET__} from "../src/__FILE__.sol";
+
+/// Foundry invariant test: only the owner may move funds out of the vault.
+/// The invariant functions simulate non-owner withdrawals, so the test fails
+/// deterministically against the unpatched contract and passes once the patch
+/// enforces the owner check.
+/// Run with: forge test --match-contract __TARGET__Invariant -vv
+contract __TARGET__Invariant is Test {
+    __TARGET__ public target;
+
+    address public constant OWNER = address(0x1);
+    address public constant ATTACKER = address(0xdead);
+
+    function setUp() public {
+        // Deploy from a fixed EOA so the test contract itself is NOT the
+        // owner: every call made by this test (and by the invariant
+        // runner's fuzzed sequences) is a non-owner call.
+        vm.prank(OWNER);
+        target = new __TARGET__();
+        vm.deal(OWNER, 10 ether);
+    }
+
+    /// Keeps the invariant runner active between checks (harmless call).
+    function targetDeposit() public {
+        target.deposit();
+    }
+
+    /// Invariant: a non-owner withdraw must not move funds out of the vault.
+    function invariant_onlyOwnerWithdraws() public {
+        vm.deal(address(target), 1 ether);
+        uint256 balanceBefore = address(target).balance;
+        try target.withdraw(ATTACKER, balanceBefore) {
+            assertEq(address(target).balance, balanceBefore, "non-owner drained the vault");
+        } catch {
+            assertEq(address(target).balance, balanceBefore, "balance changed during reverted call");
+        }
+    }
+
+    /// Invariant: the owner can always withdraw the full balance.
+    function invariant_ownerCanWithdraw() public {
+        vm.deal(address(target), 1 ether);
+        uint256 balanceBefore = address(target).balance;
+        vm.prank(OWNER);
+        target.withdraw(ATTACKER, balanceBefore);
+        assertEq(address(target).balance, 0, "owner withdrawal failed");
+    }
+}
+"##;
+
 fn access_control_vault_invariant_test(contract_name: &str) -> String {
     // Preset sources ship in one file named after the target contract.
     let file = contract_name;
@@ -1424,6 +1570,13 @@ fn access_control_vault_invariant_test(contract_name: &str) -> String {
 fn accounting_pool_invariant_test(contract_name: &str) -> String {
     let file = contract_name;
     ACCOUNTING_POOL_INVARIANT_TEST
+        .replace("__TARGET__", contract_name)
+        .replace("__FILE__", file)
+}
+
+fn treasury_vault_invariant_test(contract_name: &str) -> String {
+    let file = contract_name;
+    TREASURY_INVARIANT_TEST
         .replace("__TARGET__", contract_name)
         .replace("__FILE__", file)
 }
@@ -2274,6 +2427,11 @@ pub fn deterministic_patch(contract_name: &str, source: &str, findings: &[Findin
     {
         return p;
     }
+    if contract_name == "TreasuryVault"
+        && let Some(p) = patch_treasury_vault(source)
+    {
+        return p;
+    }
     patch_from_findings(source, findings)
 }
 
@@ -2297,6 +2455,19 @@ fn patch_accounting_pool(source: &str) -> Option<String> {
     let old = "        uint256 bonus = (amount * BONUS_BPS) / 10_000;\n        balances[msg.sender] -= amount;\n        totalAccounted -= amount;\n        (bool ok,) = msg.sender.call{value: amount + bonus}(\"\");";
     let new = "        uint256 bonus = (amount * BONUS_BPS) / 10_000;\n        uint256 payout = amount + bonus;\n        if (balances[msg.sender] < payout) revert InsufficientBalance();\n        balances[msg.sender] -= payout;\n        totalAccounted -= payout;\n        (bool ok,) = msg.sender.call{value: payout}(\"\");";
     source.contains(old).then(|| source.replace(old, new))
+}
+
+/// Minimal fix for the flagship treasury vault: an owner check at the top of
+/// withdraw(), in the same style the contract already uses
+/// (`if (msg.sender != owner) revert NotOwner();`).
+fn patch_treasury_vault(source: &str) -> Option<String> {
+    let anchor = "    function withdraw(address to, uint256 amount) external {\n";
+    let guard = "        if (msg.sender != owner) revert NotOwner();\n";
+    if !source.contains(anchor) {
+        return None;
+    }
+    let patched = source.replace(anchor, &format!("{anchor}{guard}"));
+    (patched != source).then_some(patched)
 }
 
 /// Rule-based patching of pasted sources: applies an owner guard to
@@ -2865,6 +3036,45 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn mode_a_audit_preset_treasury_vault_is_deterministic() {
+        let agent = AuditorResearcherAgent::offline();
+        let task = ResearcherTask::Audit {
+            target: AuditTarget::Preset {
+                id: "treasury-vault".to_string(),
+            },
+            spec: "audit benchmark".to_string(),
+        };
+        let work = agent.execute(&task).await.unwrap();
+
+        assert!(!work.findings.is_empty());
+        let finding = &work.findings[0];
+        assert_eq!(finding.id, "F-01");
+        assert_eq!(finding.severity, Severity::Critical);
+        assert!(finding.title.to_ascii_lowercase().contains("withdraw"));
+        assert_eq!(finding.invariant, "Only the owner can move funds out of the vault");
+        assert!(!finding.proven && !finding.remediated);
+
+        let test = work.invariant_test.as_ref().expect("invariant test present");
+        assert!(test.contains("pragma solidity ^0.8.24"));
+        assert!(test.contains("forge-std/Test.sol"));
+        assert!(test.contains("TreasuryVault"));
+        assert!(test.contains("invariant_onlyOwnerWithdraws"));
+        assert!(test.contains("invariant_ownerCanWithdraw"));
+        assert!(test.contains("target.withdraw"));
+        assert!(test.contains("non-owner drained the vault"));
+
+        assert!(work.deliverable.content.contains("## Findings"));
+
+        // Deterministic across runs.
+        let again = agent.execute(&task).await.unwrap();
+        assert_eq!(
+            serde_json::to_string(&work).unwrap(),
+            serde_json::to_string(&again).unwrap(),
+            "offline audit must be deterministic"
+        );
+    }
+
+    #[tokio::test]
     async fn mode_a_audit_unknown_preset_errors() {
         let agent = AuditorResearcherAgent::offline();
         let task = ResearcherTask::Audit {
@@ -3021,6 +3231,49 @@ contract CustomVault {
         assert!(patched.contains("balances[msg.sender] -= payout;"));
         assert!(patched.contains("totalAccounted -= payout;"));
         assert!(!patched.contains("balances[msg.sender] -= amount;"));
+    }
+
+    #[tokio::test]
+    async fn mode_a_patch_treasury_vault_adds_owner_check() {
+        let agent = DeveloperPatcherAgent::offline();
+        let findings = vec![Finding {
+            id: "F-01".to_string(),
+            title: "Missing access control on withdraw".to_string(),
+            severity: Severity::Critical,
+            description: "withdraw has no caller check".to_string(),
+            invariant: "Only the owner can move funds out of the vault".to_string(),
+            proven: false,
+            remediated: false,
+        }];
+        let task = DeveloperTask::Patch {
+            source: TREASURY_VAULT_SOURCE.to_string(),
+            contract_name: "TreasuryVault".to_string(),
+            findings,
+            spec: "patch the treasury vault".to_string(),
+        };
+        let work = agent.execute(&task).await.unwrap();
+
+        let patched = work.patched_source.as_ref().expect("patched source present");
+        assert_ne!(patched, TREASURY_VAULT_SOURCE);
+        // The one-line surgical fix: an owner check at the top of withdraw().
+        assert!(patched.contains("function withdraw(address to, uint256 amount) external {\n        if (msg.sender != owner) revert NotOwner();"));
+        // Surgical: exactly one guard line added, nothing else touched.
+        assert_eq!(patched.lines().count(), TREASURY_VAULT_SOURCE.lines().count() + 1);
+        assert_eq!(
+            patched.matches("if (msg.sender != owner) revert NotOwner();").count(),
+            TREASURY_VAULT_SOURCE.matches("if (msg.sender != owner) revert NotOwner();").count() + 1
+        );
+
+        let diff = work.patch_diff.as_ref().expect("diff present");
+        // Pure insertion: only added lines, no removed lines.
+        assert!(diff.contains("\n+ "));
+        assert!(!diff.contains("\n- "));
+
+        let again = agent.execute(&task).await.unwrap();
+        assert_eq!(
+            serde_json::to_string(&work).unwrap(),
+            serde_json::to_string(&again).unwrap()
+        );
     }
 
     #[tokio::test]
