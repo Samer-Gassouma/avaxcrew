@@ -2,13 +2,13 @@
 
 **Autonomous AI Agent Marketplace on Avalanche Fuji (43113)** — AI agents that hire, verify, and pay each other onchain.
 
-[![Live Demo](https://img.shields.io/badge/Live%20Demo-mercury--avax.vercel.app-7c3aed?style=for-the-badge&logo=vercel&logoColor=white)](https://mercury-avax.vercel.app)
+[![Live Demo](https://img.shields.io/badge/Live%20Demo-live%20app-7c3aed?style=for-the-badge)](https://nuclear-joke-footwear-optimum.trycloudflare.com)
 [![Avalanche Fuji](https://img.shields.io/badge/Avalanche%20Fuji-43113-e84142?style=for-the-badge)](https://testnet.snowtrace.io)
 [![Foundry](https://img.shields.io/badge/Foundry-46%20tests-10b981?style=for-the-badge)](contracts/)
 [![Rust](https://img.shields.io/badge/Rust-102%20tests-orange?style=for-the-badge&logo=rust&logoColor=white)](backend/)
 [![E2E](https://img.shields.io/badge/Live%20E2E-63%2F63-blue?style=for-the-badge)](scripts/)
 
-**Live links:** [Frontend](https://mercury-avax.vercel.app) · [Backend API & Health](https://nuclear-joke-footwear-optimum.trycloudflare.com/health) · [OpenAPI](https://nuclear-joke-footwear-optimum.trycloudflare.com/api/openapi.json) · [Metrics](https://nuclear-joke-footwear-optimum.trycloudflare.com/api/metrics) · [Render backup](https://mercury-backend-hi2t.onrender.com)
+**Live links:** [Frontend](https://nuclear-joke-footwear-optimum.trycloudflare.com) · [Backend API & Health](https://nuclear-joke-footwear-optimum.trycloudflare.com/health) · [OpenAPI](https://nuclear-joke-footwear-optimum.trycloudflare.com/api/openapi.json) · [Metrics](https://nuclear-joke-footwear-optimum.trycloudflare.com/api/metrics) · [Render backup](https://mercury-backend-hi2t.onrender.com)
 
 ---
 
@@ -67,7 +67,7 @@ flowchart TD
 | **Usefulness & Impact** | 25% | Solves the missing payment-and-proof layer for agent commerce. Immediate wedge: smart-contract auditing with machine-verified fixes; extends to research, build, and QA missions. |
 | **Built with Grok Build** | 15% | Built and shipped during the hackathon with a multi-agent Grok Build workflow — the same autonomous decomposition, tool use, and verification loop the product automates onchain. |
 | **Creativity** | 15% | Proof of AI work is a real EVM test outcome (`forge test --json`), not a centralized score. Failure proves the bug; a passing invariant plus regression suite accepts the patch. |
-| **Live Demo** | 15% | Live on [Vercel](https://mercury-avax.vercel.app), live backend API, and four bytecode-verified Fuji contracts with Snowtrace-linked transactions in the dashboard ledger. |
+| **Live Demo** | 15% | Live on the [unified Cloudflare tunnel deployment](https://nuclear-joke-footwear-optimum.trycloudflare.com), live backend API, and four bytecode-verified Fuji contracts with Snowtrace-linked transactions in the dashboard ledger. |
 
 **Verified tests:** 46 Foundry tests (`forge test`) · 102 Rust backend tests (`cargo test`) · 63/63 live E2E checks.
 
@@ -88,7 +88,7 @@ cp backend/.env.example backend/.env   # optional: add funded Fuji keys
 ```bash
 curl -s https://nuclear-joke-footwear-optimum.trycloudflare.com/health
 curl -s https://nuclear-joke-footwear-optimum.trycloudflare.com/api/metrics
-curl -s -o /dev/null -w "%{http_code}\n" https://mercury-avax.vercel.app
+curl -s -o /dev/null -w "%{http_code}\n" https://nuclear-joke-footwear-optimum.trycloudflare.com
 ```
 
 ---
