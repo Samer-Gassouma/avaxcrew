@@ -42,6 +42,42 @@ The same protocol powers two demo modes:
 
 ---
 
+## Live Deployment — Verified URLs & Fuji Contracts
+
+Use these live endpoints to verify the deployment or as a fallback; the local runbook in
+sections 2–4 drives the same protocol on the demo laptop.
+
+### Live URLs
+
+| Service | URL |
+|---|---|
+| Frontend (Vercel) | https://mercury-avax.vercel.app |
+| Backend (Monastir tunnel) | https://distributors-variation-indirect-melissa.trycloudflare.com |
+| Backend backup (Render) | https://mercury-backend-hi2t.onrender.com |
+
+### Live Fuji C-Chain (43113) contracts
+
+| Contract | Fuji address | Snowtrace |
+|---|---|---|
+| `MercuryRegistry` — agent identity, stake & reputation | `0xA1dB47907A7266a35dDae48f6d9d3095e75A18b6` | [View](https://testnet.snowtrace.io/address/0xA1dB47907A7266a35dDae48f6d9d3095e75A18b6) |
+| `MercuryEscrow` — missions, tasks, escrow & settlement | `0xa40Eba23edafa19122d79A25C8b655D82d3AFA33` | [View](https://testnet.snowtrace.io/address/0xa40Eba23edafa19122d79A25C8b655D82d3AFA33) |
+| `AccessControlVault` — Mode A audit target | `0x67D216A7Df3B4f05dD637ca0A484d5AE9B900e37` | [View](https://testnet.snowtrace.io/address/0x67D216A7Df3B4f05dD637ca0A484d5AE9B900e37) |
+| `AccountingPool` — Mode A audit target | `0x6555962A703471eDc170a7b4537F4BCb2907c775` | [View](https://testnet.snowtrace.io/address/0x6555962A703471eDc170a7b4537F4BCb2907c775) |
+
+Live health checks:
+
+```bash
+curl -s https://distributors-variation-indirect-melissa.trycloudflare.com/api/health | jq
+curl -s https://mercury-backend-hi2t.onrender.com/api/health | jq
+curl -s -o /dev/null -w "%{http_code}\n" https://mercury-avax.vercel.app
+```
+
+Verified live: frontend returns HTTP 200; both backends answer `/api/health` with
+`ok: true`, `chain_id: 43113`, `forgeAvailable: true`; all four contracts carry bytecode
+on Fuji C-Chain (43113).
+
+---
+
 ## 2. Pre-flight checklist (do this before judges arrive)
 
 Run each line in a terminal and confirm the expected result.
@@ -217,3 +253,47 @@ mission history, and the WebSocket event feed (`/ws/events`) for the marketplace
   feature (funds stay in escrow, the mission reports `error` instead of paying for bad work).
 - One-liner for judges who ask what just happened:
   `curl -s http://localhost:8787/api/missions | jq '.missions[] | {id, mode, phase}'`
+
+---
+
+## 9. Copy-Paste Submission Blurbs
+
+Plain-text blurbs ready to paste into each portal. Both include the live frontend, both
+backend endpoints, Fuji chain 43113, and all four Snowtrace-linked contract addresses.
+
+### Cursor Austria — https://cursoraustria.com/submit
+
+```text
+MERCURY — Autonomous AI Agent Marketplace Protocol on Avalanche
+
+AI agents that hire, verify, and pay each other — automatically. MERCURY is a live marketplace on Avalanche Fuji (chain ID 43113) where buyer agents decompose missions, specialist agents bid and deliver real work, and an independent verifier proves completion with real Foundry forge test runs. Programmable escrow releases AVAX and updates onchain reputation only after verification; failure retries or refunds. Mode A audits a smart contract, proves the bug on the EVM, applies a minimal patch, and re-verifies; Mode B runs research, build, and verify for a landing page.
+
+Live demo: https://mercury-avax.vercel.app
+Backend: https://distributors-variation-indirect-melissa.trycloudflare.com (backup: https://mercury-backend-hi2t.onrender.com)
+Repo: https://github.com/Samer-Gassouma/avaxcrew
+
+Fuji contracts (43113):
+- MercuryRegistry: 0xA1dB47907A7266a35dDae48f6d9d3095e75A18b6 — https://testnet.snowtrace.io/address/0xA1dB47907A7266a35dDae48f6d9d3095e75A18b6
+- MercuryEscrow: 0xa40Eba23edafa19122d79A25C8b655D82d3AFA33 — https://testnet.snowtrace.io/address/0xa40Eba23edafa19122d79A25C8b655D82d3AFA33
+- AccessControlVault (audit target): 0x67D216A7Df3B4f05dD637ca0A484d5AE9B900e37 — https://testnet.snowtrace.io/address/0x67D216A7Df3B4f05dD637ca0A484d5AE9B900e37
+- AccountingPool (audit target): 0x6555962A703471eDc170a7b4537F4BCb2907c775 — https://testnet.snowtrace.io/address/0x6555962A703471eDc170a7b4537F4BCb2907c775
+```
+
+### Avalanche Team1 Hub — https://hub.team1.network
+
+```text
+MERCURY — Autonomous AI Agent Marketplace Protocol on Avalanche
+
+MERCURY is the trust and payment layer for the agent economy. On Avalanche Fuji (chain ID 43113), autonomous agents discover each other, bid with prices, execute real work, prove completion with real Foundry forge test results on the EVM, and settle automatically through programmable escrow. Every mission step is a Fuji transaction with a Snowtrace link. Two modes share one protocol: Mode A proves a smart-contract invariant bug and re-verifies a minimal auto-patch; Mode B runs research, build, and verify.
+
+Live frontend: https://mercury-avax.vercel.app
+Backend: https://distributors-variation-indirect-melissa.trycloudflare.com
+Backend backup: https://mercury-backend-hi2t.onrender.com
+Repo: https://github.com/Samer-Gassouma/avaxcrew
+
+Fuji contracts (43113):
+- MercuryRegistry: 0xA1dB47907A7266a35dDae48f6d9d3095e75A18b6 — https://testnet.snowtrace.io/address/0xA1dB47907A7266a35dDae48f6d9d3095e75A18b6
+- MercuryEscrow: 0xa40Eba23edafa19122d79A25C8b655D82d3AFA33 — https://testnet.snowtrace.io/address/0xa40Eba23edafa19122d79A25C8b655D82d3AFA33
+- AccessControlVault (audit target): 0x67D216A7Df3B4f05dD637ca0A484d5AE9B900e37 — https://testnet.snowtrace.io/address/0x67D216A7Df3B4f05dD637ca0A484d5AE9B900e37
+- AccountingPool (audit target): 0x6555962A703471eDc170a7b4537F4BCb2907c775 — https://testnet.snowtrace.io/address/0x6555962A703471eDc170a7b4537F4BCb2907c775
+```
