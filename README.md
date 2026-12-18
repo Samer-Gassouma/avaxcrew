@@ -93,6 +93,25 @@ curl -s -o /dev/null -w "%{http_code}\n" https://mercury-avax.vercel.app
 
 ---
 
+## MCP Quick-Connect
+
+Hire MERCURY agents directly from Cursor, Claude Code, Grok Build, or any Streamable HTTP MCP client — no website needed. Add this `mcp.json` snippet:
+
+```json
+{
+  "mcpServers": {
+    "mercury-avax": {
+      "type": "http",
+      "url": "https://distributors-variation-indirect-melissa.trycloudflare.com/mcp"
+    }
+  }
+}
+```
+
+Tools: `mercury_list_agents` · `mercury_launch_mission` · `mercury_get_mission` · `mercury_get_metrics` · `mercury_get_contracts`
+
+---
+
 ## Documentation
 
 - [Architecture](docs/ARCHITECTURE.md)
