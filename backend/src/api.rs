@@ -8,7 +8,7 @@ use crate::{
 use axum::{
     Json, Router,
     extract::{Path, State, WebSocketUpgrade, ws::Message},
-    http::{HeaderValue, Method, StatusCode, header},
+    http::{HeaderValue, Method, StatusCode, header, request::Parts as RequestParts},
     response::IntoResponse,
     routing::get,
 };
@@ -18,7 +18,7 @@ use std::{
     sync::{Arc, Mutex},
 };
 use tokio::sync::broadcast;
-use tower_http::cors::CorsLayer;
+use tower_http::cors::{AllowOrigin, CorsLayer};
 
 use crate::config::{Config, FUJI_CHAIN_ID};
 fn live(c: &Config) -> bool {
@@ -75,6 +75,7 @@ struct App {
     missions: Arc<Missions>,
     engine: engine::Orchestrator,
     execution: tokio::sync::Mutex<()>,
+    started: std::time::Instant,
 }
 type Shared = Arc<App>;
 impl App {
@@ -111,6 +112,7 @@ impl App {
             missions,
             engine,
             execution: Default::default(),
+            started: std::time::Instant::now(),
         })
     }
     fn create(&self, mut r: CreateMissionRequest) -> Result<String, String> {
@@ -469,4 +471,13 @@ mod tests {
             );
         }
     }
+}
+
+
+fn cors_allows(origin: &HeaderValue, _req: &RequestParts) -> bool {
+    let Ok(raw) = origin.to_str() else { return false };
+    let o = raw.trim_end_matches('/');
+    o == "http://localhost:3000"
+        || o == "http://127.0.0.1:3000"
+        || (o.starts_with("https://") && o.ends_with(".vercel.app"))
 }
