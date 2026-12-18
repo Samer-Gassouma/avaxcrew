@@ -303,17 +303,30 @@ function Launcher({ open }: { open: (id: string) => void }) {
   );
 }
 function verdict(m: Run) {
+  const status = (m as Run & { status?: string }).status;
   const checks = [
     ...m.events.filter((e) => e.type === 'verification.completed').map((e) => e.data?.passed),
     ...m.tasks.flatMap((t) => t.verifications.map((v) => v.passed)),
   ];
-  return checks.includes(false)
-    ? 'Failed'
-    : checks.includes(true) && m.phase === 'completed'
-      ? 'Verified'
-      : 'Pending';
+  if (
+    m.phase === 'error' ||
+    status === 'error' ||
+    status === 'failed' ||
+    checks.includes(false)
+  )
+    return 'Failed';
+  if (
+    m.phase === 'completed' ||
+    m.phase === 'refunded' ||
+    status === 'settled' ||
+    status === 'completed' ||
+    checks.includes(true)
+  )
+    return 'Passed';
+  return 'Pending';
 }
-const tone = (s: string) => (s === 'Verified' ? 'good' : s === 'Failed' ? 'bad' : 'wait');
+const tone = (s: string) =>
+  s === 'Verified' || s === 'Passed' ? 'good' : s === 'Failed' ? 'bad' : 'wait';
 const avax = (v?: string | null) => (v == null ? '—' : v + ' AVAX');
 function Proof({ m, registry, escrow }: { m?: Run; registry: string; escrow: string }) {
   const forge = (m?.tasks.flatMap((t) => t.verifications) || []).filter((v) => v.kind === 'forge');
@@ -760,7 +773,7 @@ export default function Page() {
       .reduce((s, r) => s + Number(r.budgetAvax), 0)
       .toLocaleString('en-US', { maximumFractionDigits: 8 }),
     judged.length
-      ? Math.round((judged.filter((r) => verdict(r) === 'Verified').length * 100) / judged.length) +
+      ? Math.round((judged.filter((r) => verdict(r) === 'Passed').length * 100) / judged.length) +
         '%'
       : '—',
     settled.length,
@@ -920,20 +933,36 @@ export default function Page() {
                   <td>{r.result?.spentAvax ?? '—'}</td>
                   <td className={tone(verdict(r))}>{verdict(r)}</td>
                   <td>{r.phase}</td>
-                  <td>
-                    {r.ledger.map((l) =>
-                      l.blockNumber == null ? (
-                        <aside key={l.txHash}>Simulated</aside>
-                      ) : (
-                        <TxPill
-                          key={l.txHash}
-                          hash={l.txHash}
-                          blockNumber={l.blockNumber}
-                          size="sm"
-                          variant="success"
-                        />
-                      ),
-                    )}
+                  <td className="tx-cell">
+                    {(() => {
+                      const real = r.ledger.filter((l) => l.blockNumber != null);
+                      const sim = r.ledger.length - real.length;
+                      if (!r.ledger.length) return <span className="tx-muted">—</span>;
+                      if (!real.length)
+                        return (
+                          <aside className="tx-sim-pill">
+                            {r.ledger.length} step{r.ledger.length === 1 ? '' : 's'} · sim
+                          </aside>
+                        );
+                      return (
+                        <div className="tx-cell-list">
+                          {real.slice(0, 2).map((l) => (
+                            <TxPill
+                              key={l.txHash}
+                              hash={l.txHash}
+                              blockNumber={l.blockNumber}
+                              size="sm"
+                              variant="success"
+                            />
+                          ))}
+                          {r.ledger.length > 2 && (
+                            <aside className="tx-more">
+                              +{r.ledger.length - 2} more{sim ? ` · ${sim} sim` : ''}
+                            </aside>
+                          )}
+                        </div>
+                      );
+                    })()}
                   </td>
                 </tr>
               ))}

@@ -679,6 +679,37 @@ td a,
 td aside {
   margin: 2px;
 }
+.tx-cell {
+  white-space: normal;
+}
+.tx-cell-list {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  max-width: 320px;
+}
+.tx-cell-list .tx-pill {
+  margin: 0;
+  max-width: 100%;
+}
+.tx-sim-pill,
+.tx-more {
+  display: inline-flex;
+  align-items: center;
+  margin: 0;
+  padding: 4px 10px;
+  border: var(--line);
+  border-radius: 999px;
+  background: #16161b;
+  color: var(--muted);
+  font-family: monospace;
+  font-size: 11px;
+  white-space: nowrap;
+}
+.tx-muted {
+  color: var(--muted);
+}
 @media (max-width: 1000px) {
   .dashboard-grid {
     grid-template-columns: 1fr;
