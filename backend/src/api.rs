@@ -8,7 +8,7 @@ use crate::{
 use axum::{
     Json, Router,
     extract::{Path, State, WebSocketUpgrade, ws::Message},
-    http::StatusCode,
+    http::{HeaderValue, Method, StatusCode, header},
     response::IntoResponse,
     routing::get,
 };
@@ -205,8 +205,9 @@ pub async fn status(r: &Relayer) -> Value {
     json!({"ok":block.is_some(),"network":"Fuji","chainId":c.chain_id,"blockNumber":block,"registryAddress":c.registry_address,"escrowAddress":c.escrow_address,"buyerAddress":c.buyer_address,"forceSimulated":c.force_simulated,"engineMode":if live(c) && fuji_ready(c){"live"}else{"simulated"},"port":c.port})
 }
 async fn health(State(a): State<Shared>) -> Json<Value> {
+    let c = &a.relay.0;
     Json(
-        json!({"ok":true,"chainId":a.relay.0.chain_id,"blockNumber":a.relay.block_number().await,"forgeAvailable":a.relay.0.forge_path.is_some()}),
+        json!({"ok":true,"chain_id":c.chain_id,"rpc_mode":if live(c){"live"}else{"sim"},"contracts_configured":c.registry_address.is_some()&&c.escrow_address.is_some(),"uptime_secs":a.started.elapsed().as_secs(),"blockNumber":a.relay.block_number().await,"forgeAvailable":c.forge_path.is_some()}),
     )
 }
 async fn create(
@@ -360,7 +361,12 @@ pub fn router(relayer: Relayer) -> Router {
         .route("/api/ledger", get(ledger))
         .route("/api/missions/{id}/run", axum::routing::post(run_id))
         .route("/ws", get(ws))
-        .layer(CorsLayer::permissive())
+        .layer(
+            CorsLayer::new()
+                .allow_origin(AllowOrigin::predicate(cors_allows))
+                .allow_methods([Method::GET, Method::POST])
+                .allow_headers([header::CONTENT_TYPE, header::AUTHORIZATION]),
+        )
         .with_state(App::new(relayer))
 }
 #[cfg(test)]
@@ -386,5 +392,81 @@ mod tests {
             serde_json::from_slice(&to_bytes(response.into_body(), 1024).await.unwrap()).unwrap();
         assert_eq!(body["ok"], false);
         assert!(body["blockNumber"].is_null());
+    }
+
+    #[tokio::test]
+    async fn health_reports_deploy_fields() {
+        let mut config = Config::load();
+        config.force_simulated = true;
+        config.registry_address = None;
+        config.escrow_address = None;
+        let chain_id = config.chain_id;
+        let response = router(Relayer(config))
+            .oneshot(Request::get("/health").body(Body::empty()).unwrap())
+            .await
+            .unwrap();
+        assert_eq!(response.status(), 200);
+        let body: Value =
+            serde_json::from_slice(&to_bytes(response.into_body(), 1024).await.unwrap()).unwrap();
+        assert_eq!(body["ok"], true);
+        assert_eq!(body["chain_id"], chain_id);
+        assert_eq!(body["rpc_mode"], "sim");
+        assert_eq!(body["contracts_configured"], false);
+        assert!(body["uptime_secs"].is_u64());
+    }
+
+    #[tokio::test]
+    async fn cors_allows_vercel_and_localhost_only() {
+        let mut config = Config::load();
+        config.force_simulated = true;
+        let app = router(Relayer(config));
+        for allowed in [
+            "http://localhost:3000",
+            "https://mercury-avax.vercel.app",
+            "https://mercury-avax-staging.vercel.app",
+            "https://mercury-avax-deploy-abc123.vercel.app",
+            "https://some-other-project.vercel.app",
+        ] {
+            let response = app
+                .clone()
+                .oneshot(
+                    Request::get("/health")
+                        .header("origin", allowed)
+                        .body(Body::empty())
+                        .unwrap(),
+                )
+                .await
+                .unwrap();
+            assert_eq!(
+                response.headers().get("access-control-allow-origin"),
+                Some(&HeaderValue::from_static(allowed)),
+                "origin {allowed} should be allowed"
+            );
+        }
+        for denied in [
+            "http://localhost:3001",
+            "https://evil.example.com",
+            "https://vercel.app",
+            "https://mercury-avax.vercel.app.evil.com",
+            "http://mercury-avax.vercel.app",
+        ] {
+            let response = app
+                .clone()
+                .oneshot(
+                    Request::get("/health")
+                        .header("origin", denied)
+                        .body(Body::empty())
+                        .unwrap(),
+                )
+                .await
+                .unwrap();
+            assert!(
+                response
+                    .headers()
+                    .get("access-control-allow-origin")
+                    .is_none(),
+                "origin {denied} should be denied"
+            );
+        }
     }
 }

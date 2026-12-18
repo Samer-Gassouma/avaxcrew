@@ -23,8 +23,10 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let relay = Relayer(Config::load());
     match cmd {
         Command::Serve { port } => {
+            // 0.0.0.0 so the container port is reachable from outside (Railway,
+            // Render, Vercel); not 127.0.0.1.
             let listener =
-                tokio::net::TcpListener::bind(("127.0.0.1", port.unwrap_or(relay.0.port))).await?;
+                tokio::net::TcpListener::bind(("0.0.0.0", port.unwrap_or(relay.0.port))).await?;
             axum::serve(listener, api::router(relay)).await?;
         }
         Command::Status => println!(

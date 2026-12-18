@@ -94,6 +94,9 @@ impl Config {
                 .and_then(|v| v.parse().ok())
                 .unwrap_or(FUJI_CHAIN_ID),
             port: env("MERCURY_PORT")
+                // Hosting platforms (Railway, Render) inject $PORT; honor it
+                // unless MERCURY_PORT is set explicitly.
+                .or_else(|| env("PORT"))
                 .and_then(|v| v.parse().ok())
                 .unwrap_or(8000),
             cors_origin: env_or("CORS_ORIGIN", "http://localhost:3000"),

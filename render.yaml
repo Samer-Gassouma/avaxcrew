@@ -1,0 +1,18 @@
+# Render Blueprint for the Mercury backend.
+#
+# Public Docker web service: builds backend/Dockerfile (build context is
+# backend/, matching its COPY paths), listens on port 8000, and Render probes
+# GET /health for the service health check.
+
+services:
+  - type: web
+    name: mercury-backend
+    runtime: docker
+    dockerfilePath: ./backend/Dockerfile
+    dockerContext: ./backend
+    healthCheckPath: /health
+    envVars:
+      - key: PORT
+        value: "8000"
+      - key: MERCURY_PORT
+        value: "8000"
