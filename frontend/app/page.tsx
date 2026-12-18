@@ -376,7 +376,12 @@ export default function Page() {
     [health, ping] = useState(waking),
     [live, connect] = useState(false),
     [stream, push] = useState<MercuryEvent[]>([]),
-    [loaded, ready] = useState(false);
+    [loaded, ready] = useState(false),
+    [network, syncNetwork] = useState<{
+      chainId: number;
+      blockNumber: number | null;
+      forgeReady: boolean;
+    }>({ chainId: 43113, blockNumber: null, forgeReady: false });
   useEffect(() => {
     let closed = false,
       ws: WebSocket,
@@ -403,11 +408,25 @@ export default function Page() {
         }).catch(() => {});
       }
       const start = performance.now();
-      api('health')
-        .then((d) =>
-          ping(d.ok ? 'Online · ' + Math.round(performance.now() - start) + ' ms' : 'Degraded'),
-        )
-        .catch(() => ping(waking));
+      fetch(base + '/health', { signal: AbortSignal.timeout(12000), cache: 'no-store' })
+        .then(async (r) => {
+          if (!r.ok) throw Error(r.statusText);
+          return r.json();
+        })
+        .then((d) => {
+          if (closed) return;
+          ping(d.ok ? 'Online · ' + Math.round(performance.now() - start) + ' ms' : 'Degraded');
+          syncNetwork({
+            chainId: Number(d.chainId ?? d.chain_id ?? 43113),
+            blockNumber: typeof d.blockNumber === 'number' ? d.blockNumber : null,
+            forgeReady: Boolean(d.forgeAvailable ?? d.forge_available),
+          });
+        })
+        .catch(() => {
+          if (closed) return;
+          ping(waking);
+          syncNetwork((old) => ({ ...old, blockNumber: null, forgeReady: false }));
+        });
     }
     function start() {
       ws = new WebSocket(base.replace(/^http/, 'ws') + '/ws');
@@ -463,9 +482,16 @@ export default function Page() {
             </svg>
             MERCURY
           </div>
-          <aside>
-            Avalanche Fuji <code>43113</code>
-          </aside>
+          <div className="network-pill" role="status" aria-label="Live network status">
+            <span className="dot" />
+            Avalanche Fuji ({network.chainId})
+            <span className="sep" />
+            Block <code>{network.blockNumber ?? '—'}</code>
+            <span className="sep" />
+            <span className={network.forgeReady ? 'good' : 'wait'}>
+              {network.forgeReady ? 'Foundry Ready' : 'Sim'}
+            </span>
+          </div>
           <span role="status" className={health.startsWith('Online') ? 'connection good' : 'connection wait'}>
             <Activity /> {health}
             {health !== waking && (live ? ' · WebSocket live' : ' · Polling')}
