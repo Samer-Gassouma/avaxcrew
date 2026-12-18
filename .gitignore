@@ -1,0 +1,22 @@
+# secrets
+.env
+.env.*
+!.env.example
+*.key
+secrets/
+
+# dependencies
+node_modules/
+
+# builds
+dist/
+.next/
+out/
+contracts/out/
+contracts/cache/
+contracts/broadcast/
+*.tsbuildinfo
+
+# misc
+.DS_Store
+*.log
